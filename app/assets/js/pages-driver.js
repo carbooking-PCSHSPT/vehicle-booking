@@ -65,7 +65,7 @@
       ${single ? '' : `<div class="xh-actions"><button type="button" class="btn btn-ghost" data-back>${icon('arrowL')} กลับไปที่รายการ</button></div>`}</div>`;
     const formHTML = (d = {}) => {
       const ty = d.type || 'fuel', fuel = ty === 'fuel';
-      const pay = d.pay || mem('vb-exp-pay-' + ty, fuel ? 'card' : 'cash');
+      const pay = d.pay || 'transfer';   // ค่าเริ่มต้นทุกประเภท = โอน/เบิกภายหลัง
       const brand = d.id ? (S.FUEL_BRANDS.includes(d.brand) ? d.brand : (d.brand ? 'อื่น ๆ' : '')) : mem('vb-exp-brand', '');
       const itemSel = d.item ? (OTHER_ITEMS.includes(d.item) ? d.item : '_') : '';
       return `<div class="exr xh-form">
@@ -150,7 +150,7 @@
           if (fuel && !brand) return err('กรุณาเลือกปั๊มน้ำมัน');
           if (fuel && !photos.length) return err('ค่าน้ำมันต้องถ่ายรูปบิลประกอบ');
           if ((type === 'toll' || type === 'parking') && !e.station) return err('กรุณาระบุสถานที่');
-          try { localStorage.setItem('vb-exp-pay-' + type, e.pay); if (fuel && S.FUEL_BRANDS.includes(brand)) localStorage.setItem('vb-exp-brand', brand); } catch (er) { /* ไม่จำก็ได้ */ }
+          try { if (fuel && S.FUEL_BRANDS.includes(brand)) localStorage.setItem('vb-exp-brand', brand); } catch (er) { /* ไม่จำก็ได้ */ }
           await UI.busy(btn, () => S.saveExpense(r.id, e));
           changed = true;
           UI.toast(editing ? 'แก้ไขค่าใช้จ่ายแล้ว' : `บันทึก${Pages._expTitle(e)} ${fmt.money(amt)} บาทแล้ว`);
