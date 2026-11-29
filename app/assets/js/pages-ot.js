@@ -113,7 +113,7 @@
     dutyRoster: { title: 'เวรวันอาทิตย์', note: 'วันอาทิตย์มีเวรมาทำงาน 1 คน (ถึง 16.30)', startLabel: 'วันอาทิตย์ที่คนลำดับ 1 เข้าเวร', anchor: ROSTER_ANCHOR, dow: 0 },
     eveRoster: { title: 'เวรเย็น จันทร์–ศุกร์', note: 'สัปดาห์ละ 1 คน อยู่ถึง 18.00 รอส่งต่อคนขับหอพัก', startLabel: 'วันจันทร์ที่คนลำดับ 1 เริ่มเวร', anchor: '2026-11-30', dow: 1 },
     // คนขับหอพัก: สลับกันวันต่อวัน · เวรของวันใด = เย็นวันนั้นหลัง 18.00 ต่อถึง 05.00 วันรุ่งขึ้น (ส.–อา. ทั้งวัน)
-    dormRoster: { title: 'คนขับหอพัก', note: 'สลับกันวันต่อวัน · เวรของแต่ละวัน = หลัง 18.00 ถึง 05.00 ของวันรุ่งขึ้น (เสาร์–อาทิตย์ทั้งวัน) · ครูเห็นเวรคืนนี้พร้อมเบอร์โทรในหน้าติดต่อเรา', startLabel: 'วันที่คนลำดับ 1 เข้าเวร', anchor: '2026-11-26', dow: null, daily: true }
+    dormRoster: { title: 'คนขับหอพัก', dormList: true, note: 'สลับกันวันต่อวัน · เวรของแต่ละวัน = หลัง 18.00 ถึง 05.00 ของวันรุ่งขึ้น (เสาร์–อาทิตย์ทั้งวัน) · ครูเห็นเวรคืนนี้พร้อมเบอร์โทรในหน้าติดต่อเรา', startLabel: 'วันที่คนลำดับ 1 เข้าเวร', anchor: '2026-11-26', dow: null, daily: true }
   };
   // วันแรกของสัปดาห์เวร (อาทิตย์ / จันทร์) ตั้งแต่ from
   const nextDow = (from, dow) => { const d = new Date(from); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + ((dow - d.getDay() + 7) % 7)); return d; };
@@ -140,15 +140,14 @@
   const dayList = (from, n) => Array.from({ length: n }, (_, i) => { const d = new Date(from); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return fmt.localDate(d); });
   // คนขับหอพักเวร "คืนนี้" (หลังเที่ยงคืนถึง 05.00 ยังเป็นเวรของเมื่อวาน)
   const dormDate = (at = new Date()) => { const d = new Date(at); if (d.getHours() < 5) d.setDate(d.getDate() - 1); return fmt.localDate(d); };
-  Pages._dormNow = () => { const id = dutyOf(dormDate(), roster('dormRoster')); return id ? S.driver(id) : null; };
-  Pages._dormNext = n => dayList(dayStart(dormDate()), n).map(x => ({ date: x, d: S.driver(dutyOf(x, roster('dormRoster'))) }));
+  const dormDrivers = () => S.db.drivers.filter(d => d.active !== false && d.dorm).sort((a, b) => (a.order || 0) - (b.order || 0));
+  Pages._dormAll = dormDrivers;
+  Pages._dormNow = () => dormDrivers()[0] || null;
   // ป้ายเวรของคนขับวันนี้ (หน้าติดต่อเรา)
   Pages._dutyTags = id => {
     const now = new Date(), wd = now.getDay(), today = fmt.localDate(now), out = [];
     if (wd >= 1 && wd <= 5 && dutyOf(weekStart(today, 1), roster('eveRoster')) === id) out.push('เวรเย็นสัปดาห์นี้ · ถึง 18.00');
     if (wd === 0 && dutyOf(today, roster('dutyRoster')) === id) out.push('เวรวันอาทิตย์วันนี้');
-    const dd = dormDate(now);
-    if (dutyOf(dd, roster('dormRoster')) === id) out.push([0, 6].includes(dayStart(dd).getDay()) ? 'เวรหอพักวันนี้ (ทั้งวัน)' : 'เวรหอพักคืนนี้');
     return out;
   };
   // การ์ดเวรตอนนี้ (หน้าแรก + หน้าติดต่อเรา) — เปลี่ยนเองตามเวลาและตารางเวร · เฉพาะผู้ที่เข้าสู่ระบบ (มีเบอร์โทร)
@@ -157,19 +156,18 @@
     if (!S.me) return '';
     const now = new Date(), wd = now.getDay(), mins = now.getHours() * 60 + now.getMinutes(), today = fmt.localDate(now);
     const dd = dormDate(now), weekend = [0, 6].includes(dayStart(dd).getDay()), night = mins >= 18 * 60 || mins < 5 * 60;
-    const dorm = S.driver(dutyOf(dd, roster('dormRoster')));
     const rows = [];
-    if (dorm) rows.push({ d: dorm, dorm: true, label: weekend ? 'คนขับหอพัก · เวรวันนี้ (ทั้งวัน)' : night ? 'คนขับหอพัก · เวรตอนนี้' : 'คนขับหอพัก · เวรคืนนี้ (หลัง 18.00 น.)' });
+    dormDrivers().forEach(d => rows.push({ d, dorm: true, label: weekend ? 'คนขับหอพัก · งานฉุกเฉิน (ทั้งวัน)' : night ? 'คนขับหอพัก · งานฉุกเฉิน ตอนนี้' : 'คนขับหอพัก · งานฉุกเฉิน หลัง 18.00 น.' }));
     if (wd >= 1 && wd <= 5 && !night) { const e = S.driver(dutyOf(weekStart(today, 1), roster('eveRoster'))); if (e) rows.unshift({ d: e, label: 'เวรเย็นวันนี้ · อยู่ถึง 18.00 น.' }); }
     if (wd === 0 && mins >= 5 * 60 && mins < 16 * 60 + 30) { const su = S.driver(dutyOf(today, roster('dutyRoster'))); if (su) rows.push({ d: su, label: 'เวรวันอาทิตย์ · ถึง 16.30 น.' }); }
     if (!rows.length) return '';
     const tel = p => String(p || '').replace(/[^0-9+]/g, '');
-    const next = Pages._dormNext(4).slice(1).filter(x => x.d);
+    const nDorm = rows.filter(x => x.dorm).length;
     return `<div class="duty-card reveal">
       ${rows.map(x => `<div class="dy-row ${x.dorm ? 'dorm' : ''}"><div class="dy-ic">${icon(x.dorm ? 'alert' : 'clock')}</div>
         <div class="dy-main"><small>${x.label}</small><b>${esc(x.d.name)}</b>${x.dorm ? '<span>งานฉุกเฉินนำส่งผู้ป่วย</span>' : ''}</div>
         ${x.d.phone ? `<a class="btn ${x.dorm ? 'btn-danger' : 'btn-primary'} dy-call" href="tel:${esc(tel(x.d.phone))}">${icon('phone')} โทร ${esc(x.d.phone)}</a>` : ''}</div>`).join('')}
-      ${next.length ? `<p class="dy-next">คนขับหอพักถัดไป: ${next.map(x => `${new Date(x.date + 'T00:00:00').toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric' })} ${esc(C.firstName(x.d.name))}`).join(' · ')}</p>` : ''}
+      ${nDorm > 1 ? '<p class="dy-next">คนขับหอพักพร้อมทุกวัน · โทรคนใดก็ได้ ถ้าไม่ติดโทรอีกคน</p>' : ''}
     </div>`;
   };
   // เวรวันนี้ของคนขับ (ใช้หน้าแรกคนขับ)
@@ -177,7 +175,6 @@
     const now = new Date(), wd = now.getDay(), today = fmt.localDate(now);
     if (wd === 0 && dutyOf(today, roster('dutyRoster')) === driverId) return 'วันนี้คุณเป็นเวรวันอาทิตย์ (ถึง 16.30 น.)';
     if (wd >= 1 && wd <= 5 && dutyOf(weekStart(today, 1), roster('eveRoster')) === driverId) return 'สัปดาห์นี้คุณอยู่เวรเย็น — อยู่ถึง 18.00 น.';
-    if (dutyOf(dormDate(now), roster('dormRoster')) === driverId) return [0, 6].includes(dayStart(dormDate(now)).getDay()) ? 'วันนี้คุณเป็นเวรคนขับหอพัก (ทั้งวัน)' : 'คืนนี้คุณเป็นเวรคนขับหอพัก (หลัง 18.00 น.)';
     return '';
   };
 
@@ -200,7 +197,14 @@
     const pool = () => all.filter(d => !d.standby || (K().daily && d.dorm));
     const pill = id => { const d = S.driver(id); return d ? `<span class="rs-pill" style="--c:${colorOf(id)}">${esc(C.firstName(d.name))}</span>` : '<span class="rs-pill" style="--c:#9aa0b4">—</span>'; };
     const label = s => K().daily ? dLabel(s) : key === 'eveRoster' ? `สัปดาห์ ${weekLabel(s, key)}` : `อาทิตย์ ${fmt.date(dayStart(s))}`;
+    const dormPanel = () => { const ds = all.filter(d => !d.standby || d.dorm || (S.db.users.find(u => u.driverId === d.id) || {}).roles), on = ds.filter(d => d.dorm);
+      return `<div class="seg rs-tabs">${Object.entries(ROSTERS).map(([k, x]) => `<button type="button" class="${k === key ? 'on' : ''}" data-rk="${k}">${x.title}${st[k] && st[k].dirty ? ' •' : ''}</button>`).join('')}</div>
+        <section class="rs-step"><h4>คนขับหอพัก <small>พร้อมรับงานฉุกเฉินทุกวัน · หลัง 18.00 ถึง 05.00 และเสาร์–อาทิตย์ทั้งวัน</small></h4>
+          <p class="hint">ไม่ต้องจัดเวรรายวัน — แลกกันเองได้ ครูเห็นชื่อและปุ่มโทรของทุกคนในหน้าแรก/ติดต่อเรา · <b>ค่าล่วงเวลาคิดให้คนที่กดออกงานฉุกเฉินจริง</b> (คืนวันธรรมดาเหมา 150 · ส.–อา. เหมา 200)</p>
+          <div class="rs-chips">${ds.map(d => `<button type="button" class="rs-chip ${d.dorm ? 'on' : ''}" data-rs-dorm="${d.id}" style="--c:${colorOf(d.id)}">${d.dorm ? icon('check') : icon('plus')} ${esc(d.name)}${d.standby ? ' <small>(ครู)</small>' : ''}</button>`).join('')}</div>
+          <p class="hint">แตะชื่อเพื่อเพิ่ม/เอาออก (บันทึกทันที) · ตอนนี้: <b>${on.map(d => esc(C.firstName(d.name))).join(' · ') || 'ยังไม่มี'}</b></p></section>`; };
     const body = () => {
+      if (K().dormList) return dormPanel();
       const t = T(), now = curSlot(), cur = base(now), unit = K().daily ? 'คืน' : 'ครั้ง';
       const people = t.order.map((id, i) => { const d = S.driver(id) || {}; return `<div class="rs-person"><span class="rs-n">${i + 1}</span><span class="rs-dot" style="--c:${colorOf(id)}"></span><span class="rs-nm">${esc(d.name || '-')}${d.dorm && K().daily ? ' <small>(หอพัก)</small>' : ''}</span>
         <button type="button" class="icon-btn sm" data-rs-up="${i}" aria-label="เลื่อนขึ้น" ${i ? '' : 'disabled'}><span style="display:inline-block;transform:rotate(180deg)">${icon('chev')}</span></button><button type="button" class="icon-btn sm" data-rs-down="${i}" aria-label="เลื่อนลง" ${i < t.order.length - 1 ? '' : 'disabled'}>${icon('chev')}</button><button type="button" class="icon-btn sm" data-rs-rm="${i}" aria-label="เอาออก">${icon('x')}</button></div>`; }).join('');
@@ -237,7 +241,7 @@
           ${cal}${sheet}
           <div class="rs-fair"><span>${K().daily ? 'เดือนนี้' : '12 สัปดาห์'}:</span>${Object.entries(cnt).map(([id, n]) => `<span><span class="rs-dot" style="--c:${colorOf(id)}"></span>${esc(C.firstName((S.driver(id) || {}).name))} <b>${n}</b> ${unit}</span>`).join('')}</div></section>`;
     };
-    Object.keys(ROSTERS).forEach(load);
+    Object.keys(ROSTERS).filter(k => !ROSTERS[k].dormList).forEach(load);
     return UI.modal({
       title: `${icon('calendar')} จัดเวรคนขับ`, size: 'lg',
       body: `<div id="rsBox" class="rs">${body()}</div>`,
@@ -247,6 +251,7 @@
           const b = e.target.closest('button'); if (!b || !box.contains(b)) return;
           const t = T(), D = b.dataset, mark = () => { t.dirty = true; };
           if (D.rk) { if (D.rk === key) return; key = D.rk; sel = swapFrom = null; el.querySelector('.modal-body').scrollTop = 0; }
+          else if (D.rsDorm) { const d = S.driver(D.rsDorm); if (!d) return; b.disabled = true; S.saveDriver({ ...d, dorm: !d.dorm }).then(() => { UI.toast(`${C.firstName(d.name)}: ${d.dorm ? 'เอาออกจาก' : 'เพิ่มเป็น'}คนขับหอพักแล้ว`); draw(); }).catch(er => { UI.toast(er.message, 'error'); draw(); }); return; }
           else if (D.rsUp) { const i = +D.rsUp, now = curSlot(), c = base(now); [t.order[i - 1], t.order[i]] = [t.order[i], t.order[i - 1]]; keepNow(c); mark(); }
           else if (D.rsDown) { const i = +D.rsDown, now = curSlot(), c = base(now); [t.order[i + 1], t.order[i]] = [t.order[i], t.order[i + 1]]; keepNow(c); mark(); }
           else if (D.rsRm) { const c = base(curSlot()); t.order.splice(+D.rsRm, 1); keepNow(c); mark(); }
@@ -272,7 +277,7 @@
         function setSwap(s, id) { const t = T(); if (base(s) === id) delete t.swaps[s]; else t.swaps[s] = id; }
       },
       actions: [{ label: 'ยกเลิก', value: null }, { label: 'บันทึกตารางเวร', kind: 'btn-primary', icon: 'check', onClick: async () => {
-        const ks = Object.keys(st).filter(k => st[k].dirty);
+        const ks = Object.keys(st).filter(k => st[k] && st[k].dirty);
         if (!ks.length) { UI.toast('ยังไม่มีอะไรเปลี่ยน'); return true; }
         const bad = ks.find(k => !st[k].order.length);
         if (bad) { UI.toast(`${ROSTERS[bad].title}: เพิ่มคนในเวรอย่างน้อย 1 คน`, 'error'); key = bad; return false; }
@@ -371,7 +376,7 @@
     const T = sums.reduce((t, x) => ({ amount: t.amount + x.s.amount, hours: t.hours + x.s.hours, days: t.days + x.s.days, sat: t.sat + x.s.sat, med: t.med + x.s.med }), { amount: 0, hours: 0, days: 0, sat: 0, med: 0 });
     const qs = o => '#/admin/expenses?' + new URLSearchParams({ ...q, ...o });
     const list = sums.filter(x => !od || x.d.id === od);
-    const R = roster('dutyRoster'), RE = roster('eveRoster'), RD = roster('dormRoster'), next = sundays(new Date(), 4), nextE = eveWeeks(new Date(), 4), nextD = dayList(dayStart(dormDate()), 7);
+    const R = roster('dutyRoster'), RE = roster('eveRoster'), next = sundays(new Date(), 4), nextE = eveWeeks(new Date(), 4);
     // รายเดือน (ช่วงยาวกว่า 1 เดือน)
     const ms = monthsIn(from, to).reverse();
     const byMonth = ms.length > 1 ? ms.map(m => { const m1 = new Date(m.getFullYear(), m.getMonth() + 1, 0, 23, 59, 59); return { m, v: S.db.drivers.map(d => sumOf(daysOf(d.id, m, m1)).amount) }; }) : [];
@@ -401,8 +406,8 @@
           <div class="card"><div class="card-head"><h3>${icon('calendar')} ตารางเวร</h3><button class="btn btn-ghost btn-xs" id="otRoster2">${icon('edit')} จัดเวร</button></div>
             <div class="ot-dlabel">เวรเย็น จ.–ศ. <small>อยู่ถึง 18.00</small></div>
             ${RE.order.length ? `<div class="stack" style="gap:6px">${nextE.map((s, i) => `<div class="ot-duty ${i === 0 ? 'next' : ''}"><span>${weekLabel(s, 'eveRoster')}</span><b>${esc(C.dName(dutyOf(s, RE)))}</b>${(RE.swaps || {})[s] ? '<small>สลับเวร</small>' : ''}</div>`).join('')}</div>` : '<p class="hint">ยังไม่ได้ตั้ง</p>'}
-            <div class="ot-dlabel" style="margin-top:12px">คนขับหอพัก <small>หลัง 18.00 · ส.–อา. ทั้งวัน · สลับวันต่อวัน</small></div>
-            ${RD.order.length ? `<div class="stack" style="gap:6px">${nextD.map((s, i) => `<div class="ot-duty ${i === 0 ? 'next' : ''} ${[0, 6].includes(dayStart(s).getDay()) ? 'we' : ''}"><span>${i === 0 ? 'คืนนี้' : dLabel(s)}</span><b>${esc(C.dName(dutyOf(s, RD)))}</b>${(RD.swaps || {})[s] ? '<small>สลับเวร</small>' : ''}</div>`).join('')}</div>` : '<p class="hint">ยังไม่ได้ตั้ง — ติ๊ก "คนขับหอพัก" ในหน้าพนักงานขับรถ แล้วกดจัดเวร</p>'}
+            <div class="ot-dlabel" style="margin-top:12px">คนขับหอพัก <small>พร้อมทุกวัน · ค่าล่วงเวลาคิดตามคนที่ขับจริง</small></div>
+            ${dormDrivers().length ? `<div class="stack" style="gap:6px">${dormDrivers().map(d => `<div class="ot-duty next"><span>ทุกวัน</span><b>${esc(d.name)}</b></div>`).join('')}</div>` : '<p class="hint">ยังไม่มี — กด "จัดเวร" → แท็บคนขับหอพัก แล้วแตะชื่อ</p>'}
             <div class="ot-dlabel" style="margin-top:12px">เวรวันอาทิตย์ <small>อยู่ถึง 16.30</small></div>
             ${R.order.length ? `<div class="stack" style="gap:6px">${next.map((s, i) => `<div class="ot-duty ${i === 0 ? 'next' : ''}"><span>${fmt.date(dayStart(s))}</span><b>${esc(C.dName(dutyOf(s, R)))}</b>${(R.swaps || {})[s] ? '<small>สลับเวร</small>' : ''}</div>`).join('')}</div>` : '<p class="hint">ยังไม่ได้ตั้ง</p>'}</div>
         </div>
@@ -438,12 +443,11 @@
     const minM = adminView ? new Date(2020, 0, 1) : new Date(cur.getFullYear(), cur.getMonth() - 1, 1);
     const R = roster('dutyRoster'), RE = roster('eveRoster');
     const myDuty = sundays(now, 12).filter(x => dutyOf(x, R) === d.id).slice(0, 3), myEve = eveWeeks(now, 12).filter(x => dutyOf(x, RE) === d.id).slice(0, 2);
-    const RD = roster('dormRoster'), myDorm = dayList(dayStart(dormDate()), 14).filter(x => dutyOf(x, RD) === d.id).slice(0, 5);
     return `<div class="ot-drv">
       <div class="ot-mnav"><a class="icon-btn sm ${prev < minM ? 'disabled' : ''}" ${prev < minM ? 'aria-disabled="true"' : `href="${link({ om: fmt.localDate(prev).slice(0, 7) })}"`} aria-label="เดือนก่อน">${icon('chevL')}</a><b>${monthName(m)}</b><a class="icon-btn sm ${nxt > cur ? 'disabled' : ''}" ${nxt > cur ? 'aria-disabled="true"' : `href="${link({ om: fmt.localDate(nxt).slice(0, 7) })}"`} aria-label="เดือนถัดไป">${icon('chevR')}</a></div>
       <div class="ot-sum"><div class="ot-big"><small>ค่าล่วงเวลาเดือนนี้</small><b>${money(s.amount)}</b><span>บาท</span></div>
         <div class="ot-mini"><div><b>${s.days}</b><small>วัน</small></div><div><b>${s.hours}</b><small>ชั่วโมง</small></div><div><b>${s.sat}</b><small>วันเสาร์</small></div><div><b>${s.med}</b><small>ฉุกเฉินเหมา</small></div></div></div>
-      ${myDorm.length ? `<div class="note-box navy" style="margin-top:12px">${icon('calendar')}<div>เวรคนขับหอพัก: <b>${myDorm.map(x => dLabel(x)).join(' · ')}</b></div></div>` : ''}
+      ${d.dorm ? `<div class="note-box navy" style="margin-top:12px">${icon('calendar')}<div>คุณเป็น<b>คนขับหอพัก</b> — งานฉุกเฉินคืนวันธรรมดาเหมา ${MED_NIGHT} บาท · เสาร์–อาทิตย์เหมา ${MED_WEEKEND} บาท (คิดตามวันที่คุณขับจริง)</div></div>` : ''}
       ${myDuty.length || myEve.length ? `<div class="note-box navy" style="margin-top:12px">${icon('calendar')}<div>${myEve.length ? `เวรเย็น จ.–ศ. (ถึง 18.00): <b>${myEve.map(x => weekLabel(x, 'eveRoster')).join(' · ')}</b>` : ''}${myEve.length && myDuty.length ? '<br>' : ''}${myDuty.length ? `เวรวันอาทิตย์ (ถึง 16.30): <b>${myDuty.map(x => fmt.date(dayStart(x))).join(' · ')}</b>` : ''}</div></div>` : ''}
       <div class="ot-list">${days.length ? days.map(y => `<div class="ot-item ${y.ov ? 'is-ov' : ''}"><div class="ot-date"><b>${dayStart(y.date).getDate()}</b><small>${WD[y.wd]}</small></div>
           <div class="ot-body"><b>${esc(basisText(y))}</b>${y.trips.map(t => `<small>${esc(S.destName(t.r))} · ${fmt.time(t.dep)}–${fmt.time(t.ret)}${t.med ? ' · ฉุกเฉิน' : ''}</small>`).join('')}</div>
