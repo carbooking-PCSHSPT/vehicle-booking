@@ -837,6 +837,8 @@ const Store = (() => {
         return email;
       },
       async setPassword(email, password) { await callScript('setpassword', { email, password }); },
+      // แจ้งกลุ่ม LINE ทันที (Apps Script อ่านงานจริงจากฐานข้อมูลเองแล้วตัดสินใจว่าจะส่งไหม · ส่งไม่ถึงก็มีรอบตรวจทุก 10 นาทีสำรอง)
+      notifyLine(id) { if (!CFG.appsScriptUrl || isOff()) return; callScript('line', { id }).catch(() => {}); },
       async changeOwnPassword(password) {
         try { await auth.currentUser.updatePassword(password); }
         catch (e) { throw new Error(/requires-recent-login/.test(e.code || '') ? 'กรุณาออกจากระบบแล้วเข้าใหม่ก่อนเปลี่ยนรหัสผ่าน' : /weak-password/.test(e.code || '') ? 'รหัสผ่านต้องยาวอย่างน้อย 6 ตัวอักษร' : e.message); }
@@ -923,6 +925,7 @@ const Store = (() => {
     if (d.email !== email) { await A.put('drivers', d.id, { ...d, email, updatedAt: nowISO() }); await syncDriverEmails(d.id, email); }
   }
   // งานที่ออกทันที (ฉุกเฉิน/ซื้อของ/รถขยะ) ด้วยรถที่เอกสารหมดอายุ → บันทึกเตือนในประวัติ (แจ้งแอดมิน)
+  const lineNotify = id => { try { if (A && A.notifyLine) A.notifyLine(id); } catch (e) { /* ไม่กระทบการบันทึก */ } };
   const createReq = r => { (r.assignments || []).forEach(a => { if (a.status === 'ontrip') { const dw = docWarn(a.vehicleId); if (dw) r.history.push(H('docwarn', `${(vehicle(a.vehicleId) || {}).name || ''}: ${dw}`)); } }); return A.put('requests', r.id, finishReq(r)).then(() => r); };
   // แก้คำขอที่มีอยู่: ใช้ข้อมูลล่าสุดจากฐานข้อมูลกลางเสมอ (ธุรกรรม) → หลายเครื่องกดพร้อมกันไม่ทับกัน
   // fn(r, also) แก้ r แล้วคืนค่า · ตรวจสิทธิ์/สถานะใน fn อีกครั้งเพราะข้อมูลอาจเปลี่ยนจากเครื่องอื่น
@@ -947,14 +950,16 @@ const Store = (() => {
     pickup: String(x.pickup || '').trim(), contactPhone: String(x.contactPhone || '').trim(), note: String(x.note || '').trim(), attachments: x.attachments || []
   });
   // กฎขอล่วงหน้า: งานประจำ = อย่างน้อย quickHours ชั่วโมง · หมวดอื่น = อย่างน้อย leadDays วัน
+  // วันเดินทางที่เร็วที่สุดที่ยังจองได้: ก่อนเที่ยง = พรุ่งนี้ · หลังเที่ยง = มะรืนนี้
+  const BOOK_CUTOFF_H = 12;
+  function earliestTripDay(now = new Date()) { const d = startOfDay(now); d.setDate(d.getDate() + (now.getHours() < BOOK_CUTOFF_H ? 1 : 2)); return d; }
   function checkLead(x) {
-    if (isQuickCat(x.category)) {
-      const h = quickHours();
-      if (new Date(x.startAt) < new Date(Date.now() + h * 36e5)) throw new Error(`งาน${catName(x)} ต้องขอก่อนเวลาออกอย่างน้อย ${h} ชั่วโมง (ถ้าด่วนกว่านี้ กรุณาโทรหาแอดมิน)`);
-      return;
+    const day = startOfDay(x.startAt);
+    if (day < earliestTripDay()) {
+      const due = new Date(day); due.setDate(due.getDate() - 1);
+      const th = d => d.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'short' });
+      throw new Error(`ไป${th(day)} ต้องจองภายใน${th(due)} เวลา 12.00 น. — เลยเวลาจองแล้ว กรุณาโทรหาแอดมิน`);
     }
-    const lead = +db.settings.leadDays || 0;
-    if (startOfDay(x.startAt) < addDays(startOfDay(new Date()), lead)) throw new Error(`ต้องขอใช้รถล่วงหน้าอย่างน้อย ${lead} วัน (ถ้าเร่งด่วน กรุณาโทรหาแอดมิน)`);
   }
   const checkCat = x => { if (!x.category) throw new Error('กรุณาเลือกหมวดงาน'); if (x.category === 'other' && !x.categoryOther) throw new Error('กรุณาระบุหมวดงาน (อื่น ๆ)'); };
   async function rememberPlaces(dests) {
@@ -978,7 +983,7 @@ const Store = (() => {
     categories, catOf, catName, CAT_ICONS, DEFAULT_CATS,
     vehicleState, vehicleConflicts, driverConflicts, destName, passengers, seatsOf, overlap, sameDay, rollup,
     TRIP, TRIP_UI, tripType, tripUI, tripLabel, windows, tripTag, paxText,
-    DEFAULT_QUICK, isQuickCat, quickHours, needsMemo, memoDebts, userByName,
+    DEFAULT_QUICK, isQuickCat, quickHours, earliestTripDay, needsMemo, memoDebts, userByName,
     needsSign, memoSigners, signerRoles, needsMySign,
     // ลายเซ็น: อ่านจากแคช (ใช้ตอนวาดเอกสาร) / โหลดล่วงหน้า / บันทึกของตัวเอง
     sigOf: email => sigCache.get(String(email || '').toLowerCase()) || null,
@@ -1063,7 +1068,7 @@ const Store = (() => {
       const id = await A.nextId(x.startAt);
       x.attachments = await A.upload(x.attachments, MEMO(id));
       const r = { id, createdAt: nowISO(), ...x, requester: { email: me.email, name: me.name, dept: me.dept, phone: me.phone }, status: 'pending', emergency: false, createdBy: me.email, history: [H('submit')], decision: null, assignments: [], expenses: [] };
-      await createReq(r); rememberPlaces(x.destinations);
+      await createReq(r); rememberPlaces(x.destinations); lineNotify(r.id);
       return r;
     },
     async updateRequest(id, input) {
@@ -1273,7 +1278,7 @@ const Store = (() => {
         history: [H('medical', `${v.name} · ${hospital} · ผู้ป่วย ${patients} คน · ผู้ดูแล ${carer.name}${back ? ' · บันทึกย้อนหลัง' : ''}${admin && o.driverId ? ` · แอดมินบันทึกแทน (คนขับ ${drv.name})` : ''}${clash.length ? ` · ⚠ อาจกระทบงาน ${clash.join(', ')}` : ''}`), H('depart', v.name)]
       };
       if (ret) { r.history.push(H('return', v.name)); r.closedAt = ret.toISOString(); }
-      await createReq(r);
+      await createReq(r); lineNotify(r.id);
       return r;
     },
     async ackMedical(id, note = '') {
@@ -1327,7 +1332,7 @@ const Store = (() => {
         driverEmails: drv.email ? [drv.email] : [], expenses: [],
         history: [H('supply', `${v.name} · ${shop}${dept ? ' · ' + dept : ''}${back ? ' · บันทึกย้อนหลัง' : ''}${admin && o.driverId ? ` · แอดมินบันทึกแทน (คนขับ ${drv.name})` : ''}`), H('depart', v.name)]
       };
-      await createReq(r);
+      await createReq(r); lineNotify(r.id);
       return r;
     },
     // ═══ รถขนขยะ: ออกไปทิ้ง/กลับถึง วันละหลายรอบ · ไม่ใช้เลขคำขอ (GB-…) · ไม่คิดค่าล่วงเวลา · ใช้ได้แม้ไม่มีเน็ต ═══
@@ -1397,7 +1402,7 @@ const Store = (() => {
       const r = { id, createdAt: nowISO(), ...x, requester: { email: ex.email, name: ex.name, dept: ex.dept || 'ผู้บริหาร', phone: ex.phone || '' }, status: 'pending', emergency: false, createdBy: me.email,
         order: { by: ex.email, byName: ex.name, at: nowISO(), enteredBy: ex.email === me.email ? '' : me.email, enteredByName: ex.email === me.email ? '' : (me.name || me.email) },
         history: [H('order', ex.email === me.email ? '' : `แอดมินบันทึกแทน ${ex.name}`)], decision: null, assignments: [], expenses: [] };
-      await createReq(r); rememberPlaces(x.destinations);
+      await createReq(r); rememberPlaces(x.destinations); lineNotify(r.id);
       return r;
     },
     // คนขับสำรอง (ฉุกเฉินเท่านั้น): สร้างชื่อในพนักงานขับรถให้อัตโนมัติ (standby) · ไม่โผล่ตอนจัดรถ/ตารางงาน/ติดต่อเรา

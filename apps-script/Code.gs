@@ -59,6 +59,7 @@ function doPost(e) {
     if (body.action === 'file' || body.action === 'image') return json(Object.assign({ ok: true }, readFile(body.id)));
     if (body.action === 'thumb') return json(Object.assign({ ok: true }, readThumb(body.id)));
     if (body.action === 'setpassword') return json({ ok: true, done: setPassword(body, user) });
+    if (body.action === 'line') return json({ ok: true, sent: typeof lineNotifyNow === 'function' ? lineNotifyNow(body.id) : false });   // แจ้งกลุ่ม LINE ทันที (Line.gs)
     return json({ ok: false, error: 'ไม่รู้จักคำสั่งนี้' });
   } catch (err) {
     return json({ ok: false, error: String(err && err.message || err) });

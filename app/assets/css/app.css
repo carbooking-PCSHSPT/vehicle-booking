@@ -2505,3 +2505,8 @@ html.fs-2 { font-size: 131.25%; }
 .xh-type-head b { font: 600 1.12rem var(--font-display); }
 .xh-chg { margin-left: auto; }
 .xh-pick .xh-ftitle { flex-wrap: wrap; } .xh-pick .xh-ftitle b { white-space: nowrap; } .xh-pick .xh-ftitle small { flex-basis: 100%; }
+/* กติกาจองรถ (ฟอร์มขอใช้รถ) */
+.lead-rule { display: flex; align-items: flex-start; gap: 12px; margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: #fff4dc; border: 1px solid #f6d39b; }
+.lead-rule > .i { width: 22px; height: 22px; flex: none; color: #b45309; margin-top: 2px; }
+.lead-rule b { color: #8a4b00; } .lead-rule > div > b { display: block; font: 600 1rem var(--font-display); }
+.lead-rule small { display: block; color: var(--ink); font-size: .86rem; line-height: 1.55; margin-top: 2px; }
