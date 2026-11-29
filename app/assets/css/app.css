@@ -2493,3 +2493,15 @@ html.fs-2 { font-size: 131.25%; }
 .rn-drv { margin-top: 12px; padding: 12px 14px; border-radius: 16px; display: grid; gap: 2px; background: var(--c50); border: 1px solid var(--c); }
 .rn-drv b { color: var(--c); } .rn-drv small { color: var(--muted); }
 .rn-drv.rn-red { --c: #c62828; --c50: #fdecec; } .rn-drv.rn-amb { --c: #b45309; --c50: #fff4dc; } .rn-drv.rn-blu { --c: #1d5bbf; --c50: #e8effc; }
+/* ค่าใช้จ่าย: เลือกประเภทก่อน แล้วกรอกทีละรายการ */
+.xh-pick { display: grid; gap: 12px; }
+.xh-pick-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.xh-pick-btn { display: grid; justify-items: center; gap: 4px; padding: 18px 10px; border-radius: 18px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; font: inherit; text-align: center; }
+.xh-pick-btn .i { width: 34px; height: 34px; color: var(--gold-700, #a16207); }
+.xh-pick-btn b { font: 600 1.08rem var(--font-display); } .xh-pick-btn small { color: var(--muted); font-size: .8rem; }
+.xh-pick-btn:hover, .xh-pick-btn:focus-visible { border-color: var(--navy); box-shadow: 0 0 0 3px rgba(38, 48, 122, .12); }
+.xh-type-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.xh-type-ic { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: var(--navy); color: #fff; flex: none; } .xh-type-ic .i { width: 20px; height: 20px; }
+.xh-type-head b { font: 600 1.12rem var(--font-display); }
+.xh-chg { margin-left: auto; }
+.xh-pick .xh-ftitle { flex-wrap: wrap; } .xh-pick .xh-ftitle b { white-space: nowrap; } .xh-pick .xh-ftitle small { flex-basis: 100%; }

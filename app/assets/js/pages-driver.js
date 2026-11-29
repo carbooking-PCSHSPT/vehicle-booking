@@ -55,19 +55,22 @@
       return `${vs.length > 1 ? `<div class="seg xh-veh">${vs.map(v => `<button type="button" class="${v.id === vId ? 'on' : ''}" data-veh="${v.id}">${esc(v.name)}</button>`).join('')}</div>` : ''}
         <div class="xh-head"><div><b>${esc(C.vName(vId))}</b><small>${esc(C.vPlate(vId) || '')} · ${esc(S.destName(r))}</small></div>${xs.length ? `<span class="xh-sum">${xs.length} รายการ · <b>${fmt.money(sum)} บาท</b></span>` : ''}</div>
         ${xs.length ? `<div class="stack" style="gap:10px">${xs.map(e => C.expItem(e, { edit: canEdit(e), showVeh: false })).join('')}</div>`
-          : `<div class="xh-empty">${icon('fuel')}<b>ยังไม่มีค่าใช้จ่ายของรถคันนี้</b><small>${gb ? 'กด “เพิ่มค่าใช้จ่าย” แล้วบันทึกค่าน้ำมัน หรือค่าใช้จ่ายอื่น ทีละรายการ' : 'กด “เพิ่มค่าใช้จ่าย” แล้วบันทึกทีละรายการ เช่น ค่าน้ำมัน ค่าทางด่วน ค่าที่จอด'}</small></div>`}
+          : `<div class="xh-empty">${icon('fuel')}<b>ยังไม่มีค่าใช้จ่ายของรถคันนี้</b><small>${gb ? 'กด “เพิ่มค่าใช้จ่าย” แล้วเลือกค่าน้ำมัน หรือค่าใช้จ่ายอื่น' : 'กด “เพิ่มค่าใช้จ่าย” → เลือกว่าจ่ายค่าอะไร → กรอกยอด · มีหลายอย่าง (น้ำมัน + ทางด่วน) บันทึกทีละรายการ'}</small></div>`}
         <button type="button" class="btn btn-gold xh-add" data-add>${icon('plus')} เพิ่มค่าใช้จ่าย${xs.length ? 'อีกรายการ' : ''}</button>
         <p class="hint">${icon('info')} มีหลายรายการ บันทึกทีละรายการ · บันทึกย้อนหลัง/แก้ไขได้ภายใน ${EDIT_DAYS} วันหลังกลับถึง</p>`;
     };
+    const TYPE_HINT = { fuel: 'ต้องถ่ายรูปบิล', toll: 'ด่าน / ทางด่วน', parking: 'ลานจอด / ที่จอดรถ', other: 'ล้างรถ · ปะยาง · อื่น ๆ' };
+    const pickHTML = () => `<div class="xh-pick"><div class="xh-ftitle">${icon('plus')} <b>จะบันทึกค่าอะไร?</b> <small>${esc(C.vName(vId))} · บันทึกทีละรายการ</small></div>
+      <div class="xh-pick-grid ${gb ? 'two' : ''}">${TYPES.map(([t, ic, l]) => `<button type="button" class="xh-pick-btn" data-pick-type="${t}">${icon(ic)}<b>${t === 'other' ? 'อื่น ๆ' : 'ค่า' + l}</b><small>${TYPE_HINT[t]}</small></button>`).join('')}</div>
+      ${single ? '' : `<div class="xh-actions"><button type="button" class="btn btn-ghost" data-back>${icon('arrowL')} กลับไปที่รายการ</button></div>`}</div>`;
     const formHTML = (d = {}) => {
       const ty = d.type || 'fuel', fuel = ty === 'fuel';
-      const pay = d.pay || mem(fuel ? 'vb-exp-pay-fuel' : 'vb-exp-pay-x', fuel ? 'card' : 'cash');
+      const pay = d.pay || mem('vb-exp-pay-' + ty, fuel ? 'card' : 'cash');
       const brand = d.id ? (S.FUEL_BRANDS.includes(d.brand) ? d.brand : (d.brand ? 'อื่น ๆ' : '')) : mem('vb-exp-brand', '');
       const itemSel = d.item ? (OTHER_ITEMS.includes(d.item) ? d.item : '_') : '';
       return `<div class="exr xh-form">
-        <div class="xh-ftitle">${icon(d.id ? 'edit' : 'plus')} <b>${d.id ? 'แก้ไขค่าใช้จ่าย' : 'เพิ่มค่าใช้จ่าย'}</b> <small>${esc(C.vName(vId))}</small></div>
-        <div class="label-sm">ประเภท</div>
-        <div class="exr-types ${gb ? 'two' : ''}" role="radiogroup" aria-label="ประเภทค่าใช้จ่าย">${TYPES.map(([t, ic, l]) => `<label class="exr-type"><input type="radio" name="xty" data-k="type" value="${t}" ${t === ty ? 'checked' : ''}><span>${icon(ic)}${l}</span></label>`).join('')}</div>
+        ${(() => { const T0 = TYPES.find(x => x[0] === ty) || EXP_TYPES[0]; return `<div class="xh-ftitle xh-type-head"><span class="xh-type-ic">${icon(T0[1])}</span><b>${d.id ? 'แก้ไข' : 'บันทึก'}${ty === 'other' ? 'ค่าใช้จ่ายอื่น' : 'ค่า' + T0[2]}</b><small>${esc(C.vName(vId))}</small>${d.id ? '' : '<button type="button" class="btn btn-ghost btn-sm xh-chg" data-change-type>เปลี่ยนประเภท</button>'}</div>`; })()}
+        <input type="radio" name="xty" data-k="type" value="${ty}" checked hidden>
         <div class="other-only">
           <div class="label-sm">จ่ายค่าอะไร <b class="req">*</b></div>
           <div class="exr-brands xh-items" role="radiogroup">${[...OTHER_ITEMS, '_'].map(it => `<label class="exr-brand"><input type="radio" name="xit" data-k="itemSel" value="${esc(it)}" ${it === itemSel ? 'checked' : ''}><span>${it === '_' ? 'อื่น ๆ (พิมพ์เอง)' : esc(it)}</span></label>`).join('')}</div>
@@ -103,8 +106,9 @@
         const box = el.querySelector('#xh'), foot = el.querySelector('.modal-foot');
         let editing = null;
         const showList = () => { editing = null; box.innerHTML = listHTML(); if (foot) foot.hidden = false; el.querySelector('.modal-body').scrollTop = 0; };
-        const showForm = (d = null) => {
-          editing = d; box.innerHTML = formHTML(d || { type: !gb && items().some(e => e.type === 'fuel') ? 'toll' : 'fuel' });
+        const showPick = () => { editing = null; box.innerHTML = pickHTML(); if (foot) foot.hidden = true; el.querySelector('.modal-body').scrollTop = 0; };
+        const showForm = (d = null, type = 'fuel') => {
+          editing = d; box.innerHTML = formHTML(d || { type });
           if (foot) foot.hidden = true;
           const x = box.querySelector('.xh-form');
           picker = C.bindFilePicker(x, 'xhPh', (d && d.photos) || []);
@@ -146,7 +150,7 @@
           if (fuel && !brand) return err('กรุณาเลือกปั๊มน้ำมัน');
           if (fuel && !photos.length) return err('ค่าน้ำมันต้องถ่ายรูปบิลประกอบ');
           if ((type === 'toll' || type === 'parking') && !e.station) return err('กรุณาระบุสถานที่');
-          try { localStorage.setItem(fuel ? 'vb-exp-pay-fuel' : 'vb-exp-pay-x', e.pay); if (fuel && S.FUEL_BRANDS.includes(brand)) localStorage.setItem('vb-exp-brand', brand); } catch (er) { /* ไม่จำก็ได้ */ }
+          try { localStorage.setItem('vb-exp-pay-' + type, e.pay); if (fuel && S.FUEL_BRANDS.includes(brand)) localStorage.setItem('vb-exp-brand', brand); } catch (er) { /* ไม่จำก็ได้ */ }
           await UI.busy(btn, () => S.saveExpense(r.id, e));
           changed = true;
           UI.toast(editing ? 'แก้ไขค่าใช้จ่ายแล้ว' : `บันทึก${Pages._expTitle(e)} ${fmt.money(amt)} บาทแล้ว`);
@@ -155,7 +159,9 @@
         box.addEventListener('click', async ev => {
           const t = ev.target;
           const vb = t.closest('[data-veh]'); if (vb) { vId = vb.dataset.veh; showList(); return; }
-          if (t.closest('[data-add]')) return showForm();
+          if (t.closest('[data-add]')) return showPick();
+          const pt = t.closest('[data-pick-type]'); if (pt) return showForm(null, pt.dataset.pickType);
+          if (t.closest('[data-change-type]')) return showPick();
           if (t.closest('[data-back]')) return showList();
           const sb = t.closest('[data-save]'); if (sb) { try { await save(sb); } catch (er) { /* UI.busy แจ้งข้อผิดพลาดแล้ว */ } return; }
           const ed = t.closest('[data-xedit]'); if (ed) { const e = items().find(x => x.id === ed.dataset.xedit); if (e) showForm(e); return; }
