@@ -1068,7 +1068,7 @@ const Store = (() => {
       const id = await A.nextId(x.startAt);
       x.attachments = await A.upload(x.attachments, MEMO(id));
       const r = { id, createdAt: nowISO(), ...x, requester: { email: me.email, name: me.name, dept: me.dept, phone: me.phone }, status: 'pending', emergency: false, createdBy: me.email, history: [H('submit')], decision: null, assignments: [], expenses: [] };
-      await createReq(r); rememberPlaces(x.destinations); lineNotify(r.id);
+      await createReq(r); rememberPlaces(x.destinations);
       return r;
     },
     async updateRequest(id, input) {
@@ -1402,7 +1402,7 @@ const Store = (() => {
       const r = { id, createdAt: nowISO(), ...x, requester: { email: ex.email, name: ex.name, dept: ex.dept || 'ผู้บริหาร', phone: ex.phone || '' }, status: 'pending', emergency: false, createdBy: me.email,
         order: { by: ex.email, byName: ex.name, at: nowISO(), enteredBy: ex.email === me.email ? '' : me.email, enteredByName: ex.email === me.email ? '' : (me.name || me.email) },
         history: [H('order', ex.email === me.email ? '' : `แอดมินบันทึกแทน ${ex.name}`)], decision: null, assignments: [], expenses: [] };
-      await createReq(r); rememberPlaces(x.destinations); lineNotify(r.id);
+      await createReq(r); rememberPlaces(x.destinations);
       return r;
     },
     // คนขับสำรอง (ฉุกเฉินเท่านั้น): สร้างชื่อในพนักงานขับรถให้อัตโนมัติ (standby) · ไม่โผล่ตอนจัดรถ/ตารางงาน/ติดต่อเรา
