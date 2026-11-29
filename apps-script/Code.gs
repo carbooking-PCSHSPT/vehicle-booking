@@ -14,7 +14,7 @@
  *
  * ทุกคำขอต้องแนบ ID token ของผู้ที่เข้าสู่ระบบแล้ว
  * ติดตั้ง: ดู README-ติดตั้ง.md ขั้นตอนที่ 4
- * (LINE แจ้งเตือน จะเพิ่มในรอบถัดไป)
+ *  5) แจ้งเตือนกลุ่ม LINE  อยู่ในไฟล์ Line.gs (ดู README ขั้นตอนที่ 12)
  */
 const CONFIG = {
   DOMAINS: ['pcshspt.ac.th'],                 // ต้องตรงกับ config.js
@@ -44,13 +44,15 @@ const OTHER_KIND = 'อื่น ๆ';
 const TH_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 
 function doGet() {
-  return json({ ok: true, service: 'pcshs-vehicle', version: '2026-11-14', features: ['upload', 'file', 'thumb', 'setpassword', 'kinds', 'backup'], time: new Date().toISOString() });
+  return json({ ok: true, service: 'pcshs-vehicle', version: '2026-11-14', features: ['upload', 'file', 'thumb', 'setpassword', 'kinds', 'backup', 'line'], time: new Date().toISOString() });
 }
 
 function doPost(e) {
   let body;
   try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); }
   catch (err) { return json({ ok: false, error: 'รูปแบบคำขอไม่ถูกต้อง' }); }
+  // Webhook จาก LINE (ผูกกลุ่มแจ้งเตือน) — ดู Line.gs
+  if (body.events && typeof lineWebhook === 'function') { try { return lineWebhook(body); } catch (err) { return json({ ok: true }); } }
   try {
     const user = verifyUser(body.idToken);
     if (body.action === 'upload') return json({ ok: true, id: saveFile(body, user) });
