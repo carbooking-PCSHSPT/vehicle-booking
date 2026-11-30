@@ -1085,7 +1085,8 @@ const Store = (() => {
       if (!canEdit(cur)) throw new Error(EDIT_MSG);
       const x = cleanReqInput(input);
       checkCat(x);
-      if (!admin) checkLead(x);
+      // แก้ไขคำขอเดิม (เช่น แอดมินส่งกลับให้แก้) ไม่ติดกติกาจองก่อน 12.00 — ตรวจเฉพาะเมื่อเลื่อนวันเดินทางให้เร็วขึ้น
+      if (!admin && startOfDay(x.startAt) < startOfDay(cur.startAt)) checkLead(x);
       x.attachments = await A.upload(x.attachments, MEMO(id));
       const r = await mutateReq(id, r => {
         if (!canEdit(r)) throw new Error(EDIT_MSG + ' (สถานะเพิ่งเปลี่ยน)');
