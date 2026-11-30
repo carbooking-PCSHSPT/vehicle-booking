@@ -19,7 +19,7 @@
   const dayFromQuery = q => dayStart(UI.dayOf(q.date));
   const hrefOfReq = r => S.isAdmin(S.me) ? `#/admin/requests/${r.id}` : r.requester.email === (S.me || {}).email ? `#/my/${r.id}` : '';
   function summaryStrip(list, day = new Date()) {
-    const vs = S.db.vehicles.filter(v => v.bookable !== false);
+    const vs = S.db.vehicles.filter(v => v.bookable !== false && S.isOutside(v));   // นับเฉพาะรถใช้งานนอกโรงเรียน
     const p = people(list);
     // วันอื่นที่ไม่ใช่วันนี้: นับรถที่มีคิวในวันนั้นแทนสถานะ ณ ตอนนี้
     const isToday = UI.sameDay(day, new Date());

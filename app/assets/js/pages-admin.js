@@ -83,7 +83,7 @@
     const now = new Date(), rs = S.db.requests;
     const pending = rs.filter(r => r.status === 'pending').sort(S.byNewest);
     const today = rs.filter(r => !['cancelled', 'rejected', 'revise'].includes(r.status) && new Date(r.startAt) <= new Date(new Date().setHours(23, 59, 59)) && new Date(r.endAt) >= new Date(new Date().setHours(0, 0, 0, 0))).sort((a, b) => a.startAt.localeCompare(b.startAt));
-    const vs = S.db.vehicles.filter(v => v.bookable !== false), st = vs.map(v => S.vehicleState(v).key);
+    const vs = S.db.vehicles.filter(v => v.bookable !== false && S.isOutside(v)), st = vs.map(v => S.vehicleState(v).key);   // นับเฉพาะรถใช้งานนอกโรงเรียน
     const alerts = [];
     rs.filter(r => r.status === 'ontrip').forEach(r => r.assignments.forEach(a => { if (a.status === 'ontrip' && now - new Date(r.endAt) > 30 * 6e4) alerts.push({ red: true, ic: 'clock', t: `${C.vName(a.vehicleId)} เลยเวลากลับแล้ว ${fmt.dur(now - new Date(r.endAt))} (ยังไม่กดกลับถึง)`, h: `#/admin/requests/${r.id}` }); }));
     rs.filter(r => r.status === 'approved' && r.assignments.some(a => a.status === 'assigned') && now - new Date(r.startAt) > 60 * 6e4).forEach(r => alerts.push({ ic: 'navigation', t: `${r.id} ถึงเวลาออกเดินทางแล้วแต่คนขับยังไม่กดออกเดินทาง`, h: `#/admin/requests/${r.id}` }));
@@ -784,6 +784,7 @@
           <div class="field full"><label>ข้อปฏิบัติ / ประกาศของรถคันนี้</label><textarea name="rules" rows="2">${esc(v.rules || '')}</textarea></div>
           <div class="field full"><label>ข้อมูลอื่น ๆ ที่อยากแจ้ง</label><textarea name="note" rows="2">${esc(v.note || '')}</textarea></div>
           <div class="field full"><label class="check" style="width:max-content"><input type="checkbox" name="bookable" ${v.bookable !== false ? 'checked' : ''}> เปิดให้จอง / ให้บริการ</label></div>
+          <div class="field full"><label class="check" style="width:max-content"><input type="checkbox" name="outside" ${S.isOutside(v) ? 'checked' : ''}> ใช้งานนอกโรงเรียน</label><p class="hint" style="margin:2px 0 0">นับในตัวเลข "รถว่าง" และสรุปไลน์ตอนเช้า · รถที่ใช้แค่ในโรงเรียน (กระเช้า ขนขยะ รถกอล์ฟ ฯลฯ) ไม่ต้องติ๊ก</p></div>
         </div>
         <div class="label" style="margin:14px 0 8px">รูปรถ</div>${C.filePicker('vph', v.photos || [], { label: 'เพิ่มรูปรถ' })}</div>
         <div class="form-section"><h3>${icon('wrench')} ซ่อมบำรุง (ปิดการจองชั่วคราว)</h3>
@@ -845,7 +846,7 @@
             e.preventDefault();
             const f = UI.formData(e.target);
             if (!f.name.trim()) return UI.toast('กรุณาระบุชื่อเรียกรถ', 'error');
-            const x = { ...v, no: f.no, name: f.name.trim(), plate: f.plate.trim(), kind: f.kind, brand: f.brand, model: f.model, color: f.color, seats: f.seats, seatsLuggage: f.seatsLuggage, driverId: f.driverId, suitable: f.suitable, features: f.features || [], rules: f.rules, note: f.note, bookable: f.bookable, photos: getPh(), maint: { active: f.mActive, from: f.mFrom ? new Date(f.mFrom).toISOString() : '', to: f.mTo ? new Date(f.mTo).toISOString() : '', note: f.mNote } };
+            const x = { ...v, no: f.no, name: f.name.trim(), plate: f.plate.trim(), kind: f.kind, brand: f.brand, model: f.model, color: f.color, seats: f.seats, seatsLuggage: f.seatsLuggage, driverId: f.driverId, suitable: f.suitable, features: f.features || [], rules: f.rules, note: f.note, bookable: f.bookable, outside: !!f.outside, photos: getPh(), maint: { active: f.mActive, from: f.mFrom ? new Date(f.mFrom).toISOString() : '', to: f.mTo ? new Date(f.mTo).toISOString() : '', note: f.mNote } };
             UI.busy(e.target.querySelector('[type=submit]'), () => S.saveVehicle(x)).then(saved => { UI.toast('บันทึกข้อมูลรถแล้ว'); if (isNew) App.go(`#/admin/vehicles/${saved.id}`); else App.render(); }).catch(() => {});
           });
           $('#vDel', root)?.addEventListener('click', async () => { if (await UI.confirm(`ลบ ${esc(v.name)} ออกจากระบบ? (ประวัติคำขอเดิมยังอยู่)`, { danger: true, ok: 'ลบรถ' })) S.deleteVehicle(v.id).then(() => { UI.toast('ลบแล้ว'); App.go('#/admin/vehicles'); }).catch(err => UI.toast(err.message, 'error')); });

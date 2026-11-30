@@ -50,6 +50,9 @@ const Store = (() => {
   const KINDS = { van: 'รถตู้', bus: 'รถบัส', minibus: 'รถโดยสาร 6 ล้อ', car: 'รถเก๋ง', suv: 'รถอเนกประสงค์ (SUV)', pickup: 'รถกระบะ', truck: 'รถบรรทุก', special: 'รถเฉพาะกิจ' };
   // ชนิดรถที่ใช้รับส่งคน (แสดงก่อนตอนแอดมินจัดรถ · ชนิดอื่นซ่อนไว้ใต้ปุ่ม "แสดงรถประเภทอื่น")
   const PASSENGER_KINDS = ['van', 'bus', 'minibus', 'car', 'suv'];
+  // รถใช้งานนอกโรงเรียน (นับใน "รถว่าง X/Y" และสรุปไลน์) · ยังไม่ตั้งค่า = รถตู้/รถบัส/รถ 6 ล้อ
+  const OUTSIDE_KINDS = ['van', 'bus', 'minibus'];
+  const isOutside = v => !!v && (v.outside === true || (v.outside !== false && OUTSIDE_KINDS.includes(v.kind)));
   const FEATURES = ['แอร์', 'ไมโครโฟน/ลำโพง', 'จอทีวี', 'ช่องชาร์จ USB', 'ช่องเก็บสัมภาระ', 'เข็มขัดนิรภัยทุกที่นั่ง', 'กล้องหน้ารถ', 'ถังดับเพลิง', 'ชุดปฐมพยาบาล', 'ทางลาด/รองรับวีลแชร์'];
   const EXPENSE = { fuel: 'ค่าน้ำมัน', toll: 'ค่าทางด่วน', parking: 'ค่าที่จอดรถ', other: 'ค่าใช้จ่ายอื่น' };
   const PAY = { cash: 'เงินสด', card: 'บัตรเติมน้ำมัน', transfer: 'โอน/เบิกภายหลัง', credit: 'เครดิตปั๊ม' };
@@ -983,7 +986,7 @@ const Store = (() => {
     categories, catOf, catName, CAT_ICONS, DEFAULT_CATS,
     vehicleState, vehicleConflicts, driverConflicts, destName, passengers, seatsOf, overlap, sameDay, rollup,
     TRIP, TRIP_UI, tripType, tripUI, tripLabel, windows, tripTag, paxText,
-    DEFAULT_QUICK, isQuickCat, quickHours, earliestTripDay, needsMemo, memoDebts, userByName,
+    DEFAULT_QUICK, isQuickCat, quickHours, earliestTripDay, isOutside, needsMemo, memoDebts, userByName,
     needsSign, memoSigners, signerRoles, needsMySign,
     // ลายเซ็น: อ่านจากแคช (ใช้ตอนวาดเอกสาร) / โหลดล่วงหน้า / บันทึกของตัวเอง
     sigOf: email => sigCache.get(String(email || '').toLowerCase()) || null,

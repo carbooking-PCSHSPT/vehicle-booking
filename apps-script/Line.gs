@@ -148,10 +148,14 @@ function lineMorning(force) {
       if (m.active && (!m.from || new Date(m.from) < t1) && (!m.to || new Date(m.to) >= t0)) busy.push({ v: id, text: '🔧 ' + (m.note || 'ซ่อมบำรุง') + (m.to ? ' ถึง ' + dmShort(m.to) : '') });
     });
     const busyCars = {}; busy.forEach(function (b) { busyCars[b.v] = 1; }); trips.forEach(function (r) { (r.assignments || []).forEach(function (a) { busyCars[a.vehicleId] = 1; }); });
-    const off = Object.keys(ref.vehicles).map(function (id) { return ref.vehicles[id]; }).filter(function (v) { return v.active !== false && v.bookable === false && !(v.maint && v.maint.active); });
-    const docs = docItems(ref);
+    const off = Object.keys(ref.vehicles).map(function (id) { return ref.vehicles[id]; }).filter(function (v) { return v.active !== false && v.bookable === false && isOutside(v) && !(v.maint && v.maint.active); });
+    const docs = docItems(ref);   // เอกสาร: ทุกคัน
 
-    const title = '☀️ งานวันนี้ · ' + TH_SHORT_D[t0.getDay()] + ' ' + dmy(t0), sub = 'มีงาน ' + trips.length + ' งาน · รถไม่ว่าง ' + Object.keys(busyCars).length + ' คัน';
+    // รถว่าง = รถใช้งานนอกโรงเรียนที่เปิดให้จอง และวันนี้ไม่มีงาน/ไม่ค้างคืน/ไม่ซ่อม/ไม่ค้างกลับ (นับแบบเดียวกับหน้าเว็บ)
+    const fleet = Object.keys(ref.vehicles).filter(function (id) { const v = ref.vehicles[id]; return v.active !== false && v.bookable !== false && isOutside(v); });
+    const busyOut = busy.filter(function (b) { return isOutside(ref.vehicles[b.v]); });   // 🚫 รถไม่ว่าง: เฉพาะรถใช้งานนอกโรงเรียน
+    const free = fleet.filter(function (id) { return !busyCars[id]; }).length;
+    const title = '☀️ งานวันนี้ · ' + TH_SHORT_D[t0.getDay()] + ' ' + dmy(t0), sub = 'มีงาน ' + trips.length + ' งาน · รถว่าง ' + free + '/' + fleet.length + ' คัน';
     const body = [];
     if (!trips.length) body.push(fxT('วันนี้ไม่มีงาน', { color: FX.muted }));
     trips.slice(0, LINE_CONFIG.MAX_ROWS).forEach(function (r, i) {
@@ -163,10 +167,14 @@ function lineMorning(force) {
       body.push(fxRow(i, [fxT(tm(r.startAt), { weight: 'bold' }), fxT(sameDay(r.startAt, r.endAt) ? tm(r.endAt) : 'ถึง ' + dmShort(r.endAt), { size: 'xs', color: FX.muted })], right));
     });
     if (trips.length > LINE_CONFIG.MAX_ROWS) body.push(fxT('… และอีก ' + (trips.length - LINE_CONFIG.MAX_ROWS) + ' งาน (ดูในเว็บ)', { size: 'xs', color: FX.muted, margin: 'md' }));
-    if (busy.length || off.length) {
+    // ✅ รถว่าง: ชื่อรถ · ทะเบียน
+    body.push(fxSep(), fxHead('✅ รถว่าง ' + free + ' คัน'));
+    if (!free) body.push(fxT('ไม่มีรถว่าง', { size: 'xs', color: FX.warn }));
+    fleet.filter(function (id) { return !busyCars[id]; }).forEach(function (id) { const v = ref.vehicles[id]; body.push(fxPair(v.name, plateOf(v) || '-')); });
+    if (busyOut.length || off.length) {
       body.push(fxSep(), fxHead('🚫 รถไม่ว่าง'));
-      busy.forEach(function (b) { body.push(fxPair(carText(ref, b.v), b.text, b.bad)); });
-      if (off.length) body.push(fxPair('งดให้บริการ', off.map(function (v) { return v.name; }).join(', ')));
+      busyOut.forEach(function (b) { body.push(fxPair(carText(ref, b.v), b.text, b.bad)); });
+      if (off.length) body.push(fxPair('งดให้บริการ', off.map(function (v) { return v.name + (plateOf(v) ? ' (' + plateOf(v) + ')' : ''); }).join(', ')));
     }
     if (docs.length) {
       body.push(fxSep(), fxHead('📄 เอกสารใกล้หมดอายุ'));
@@ -244,7 +252,7 @@ function docItems(ref) {
   Object.keys(ref.vehicles).forEach(function (id) {
     const v = ref.vehicles[id], p = ref.vprivate[id] || {};
     if (v.active === false) return;
-    [['พ.ร.บ.', p.actExpiry], ['ภาษีรถ', p.taxExpiry], ['ประกันภัย', (p.insurance || {}).expiry]].forEach(function (x) { if (x[1] && left(x[1]) <= LINE_CONFIG.DOC_DAYS) out.push({ who: v.name, label: x[0], exp: x[1], days: left(x[1]) }); });
+    [['พ.ร.บ.', p.actExpiry], ['ภาษีรถ', p.taxExpiry], ['ประกันภัย', (p.insurance || {}).expiry]].forEach(function (x) { if (x[1] && left(x[1]) <= LINE_CONFIG.DOC_DAYS) out.push({ who: carText(ref, id), label: x[0], exp: x[1], days: left(x[1]) }); });
   });
   Object.keys(ref.drivers).forEach(function (id) { const d = ref.drivers[id]; if (d.active !== false && d.licenseExpiry && left(d.licenseExpiry) <= LINE_CONFIG.DOC_DAYS) out.push({ who: shortName(d.name), label: 'ใบขับขี่', exp: d.licenseExpiry, days: left(d.licenseExpiry) }); });
   return out.sort(function (a, b) { return a.days - b.days; });
@@ -332,7 +340,10 @@ function dmShort(iso) { const s = Utilities.formatDate(new Date(iso), TZ, 'd M')
 function dayOf(iso) { return Number(Utilities.formatDate(new Date(iso), TZ, 'u')) % 7; }
 function sameDay(a, b) { return Utilities.formatDate(new Date(a), TZ, 'yyyyMMdd') === Utilities.formatDate(new Date(b), TZ, 'yyyyMMdd'); }
 function destText(r) { return (r.destinations || []).map(function (d) { return d.name; }).join(' → ') || '-'; }
-function carText(ref, id) { const v = ref.vehicles[id] || {}; return (v.name || '-') + (v.plate ? ' (' + String(v.plate).replace(/\s*(กรุงเทพมหานคร|กรุงเทพ|กทม\.?|ปทุมธานี)$/, '') + ')' : ''); }
+// รถใช้งานนอกโรงเรียน (ติ๊กในหน้าแก้ไขรถ) · ยังไม่ตั้งค่า = รถตู้/รถบัส/รถ 6 ล้อ — ตรงกับ isOutside ในเว็บ
+function isOutside(v) { return !!v && (v.outside === true || (v.outside !== false && ['van', 'bus', 'minibus'].indexOf(v.kind) >= 0)); }
+function plateOf(v) { return v && v.plate ? String(v.plate).replace(/\s*(กรุงเทพมหานคร|กรุงเทพ|กทม\.?|ปทุมธานี)$/, '') : ''; }
+function carText(ref, id) { const v = ref.vehicles[id] || {}; return (v.name || '-') + (v.plate ? ' (' + plateOf(v) + ')' : ''); }
 function dName(ref, id) { return (ref.drivers[id] || {}).name || '-'; }
 function shortName(n) { return String(n || '-').replace(/^(นาย|นางสาว|นาง|ครู|ว่าที่ร้อยตรี|ว่าที่ ร\.ต\.)\s*/, '').split(/\s+/)[0]; }
 function shortDept(d) { return String(d || '').replace(/^กลุ่มสาระ(การเรียนรู้)?/, '').replace(/^ฝ่ายบริหารงาน/, '').trim(); }
