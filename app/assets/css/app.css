@@ -2355,6 +2355,13 @@ html.is-loading .ld-road { opacity: 1; }
 .dy-next { margin: 0 4px; font-size: .84rem; color: var(--muted); }
 .dash.navy .dy-next { color: rgba(255,255,255,.75); }
 .lt640 .dy-call { width: 100%; justify-content: center; }
+/* คนขับหอพักรวมการ์ดเดียว */
+.dy-grp { display: grid; gap: 0; padding: 14px 16px 6px; }
+.dy-head { display: flex; align-items: center; gap: 12px; padding-bottom: 10px; }
+.dy-head .dy-main { min-width: 0; } .dy-head .dy-main b { font: 600 1rem var(--font-display); color: #b91c1c; } .dy-head .dy-main span { font-size: .82rem; }
+.dy-p { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #f5c9c9; }
+.dy-p b { flex: 1; min-width: 0; font: 600 1rem var(--font-display); }
+.dy-p .btn { flex: none; white-space: nowrap; }
 .drv-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 6px; }
 .dt-tag { font-size: .7rem; line-height: 1.3; padding: 2px 8px; border-radius: 999px; background: #eef0fb; color: var(--navy, #1e2a5a); }
 .dt-tag.dorm { background: #fde8e8; color: #b91c1c; font-weight: 500; }

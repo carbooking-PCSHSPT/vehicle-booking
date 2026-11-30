@@ -1,12 +1,12 @@
 /**
- * ระบบยานพาหนะ — แจ้งเตือนเข้ากลุ่ม LINE (LINE Official Account + Messaging API)
+ * ระบบยานพาหนะ — แจ้งเตือนเข้ากลุ่ม LINE (LINE Official Account + Messaging API) · ส่งเป็นการ์ด (Flex Message)
  *
  *   🚨 งานฉุกเฉินนำส่งผู้ป่วย      ทันที ทุกเวลา (เว็บสั่งส่งตอนกด · รอบตรวจ 10 นาทีสำรอง)
  *   🛒 คนขับออกซื้อ/รับของ          ทันที ทุกเวลา
  *   ☀️ สรุปเช้า 08.00               งานวันนี้ (เรียงตามเวลา) · รถไม่ว่าง (ค้างคืน/ซ่อม/ยังไม่กลับ) · เอกสารใกล้หมดอายุ · โควตา
  *   📋 สรุปคำขอใหม่ 13.00           คำขอ/คำสั่ง ผอ. ที่เข้ามาตั้งแต่ 13.00 วันก่อน (ไม่มีคำขอใหม่ = ไม่ส่ง)
  *
- * โควตา: LINE นับข้อความตาม "จำนวนคนในกลุ่ม" (ส่ง 1 ครั้งเข้ากลุ่ม 5 คน = 5 ข้อความ) — ดูยอดในสรุปเช้า
+ * โควตา: LINE นับข้อความตาม "จำนวนคนในกลุ่ม" (ส่ง 1 ครั้งเข้ากลุ่ม 5 คน = 5 ข้อความ) — ดูยอดท้ายสรุปเช้า
  * ติดตั้ง (README-ติดตั้ง.md ขั้นตอนที่ 12):  LINE_TOKEN ในคุณสมบัติของสคริปต์ → Run lineSetup() → ผูกกลุ่ม → Run lineTest()
  * แก้โค้ดแล้วต้อง Deploy "เวอร์ชันใหม่" ทุกครั้ง (ไม่งั้นเว็บยังเรียกโค้ดเก่า)
  */
@@ -15,12 +15,13 @@ const LINE_CONFIG = {
   SUPPLY: true,           // 🛒 ออกซื้อ/รับของ (ทันที)
   MORNING_HOUR: 8,        // ☀️ สรุปเช้า (ส่งรอบแรกหลังเวลานี้)
   NOON_HOUR: 13,          // 📋 สรุปคำขอใหม่
-  DOC_DAYS: 30            // 📄 เอกสารที่จะหมดอายุภายในกี่วัน (ในสรุปเช้า)
+  DOC_DAYS: 30,           // 📄 เอกสารที่จะหมดอายุภายในกี่วัน (ในสรุปเช้า)
+  MAX_ROWS: 25            // จำนวนงานสูงสุดในการ์ดเดียว (เกินนี้บอก "และอีก N งาน")
 };
 const TH_SHORT_M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const TH_SHORT_D = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
-const NUM = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫', '⑬', '⑭', '⑮', '⑯', '⑰', '⑱', '⑲', '⑳'];
 const CAT_NAMES = { meeting: 'อบรม/ประชุม', contest: 'แข่งขัน', activity: 'ร่วมกิจกรรม', intl: 'วิเทศสัมพันธ์', guest: 'รับ-ส่งแขก', goods: 'ยืม-คืน รับ-ซื้อของ', medical: 'พยาบาล', finance: 'การเงิน', docs: 'ส่งเอกสาร', community: 'บริการชุมชน' };
+const FX = { navy: '#1e2a5a', blue: '#2563eb', red: '#dc2626', green: '#059669', ink: '#1f2937', muted: '#6b7280', warn: '#b45309', bad: '#dc2626', line: '#e5e7eb', sub: '#e5e7eb' };
 
 // ───────── ตั้งค่า / ทดสอบ (กด Run ในหน้าแก้ไขสคริปต์) ─────────
 function lineSetup() {
@@ -74,7 +75,7 @@ function lineNotifyNow(id) {
   if (k !== 'med' && k !== 'sup') return false;   // คำขอใหม่ → รอสรุป 13.00
   return withLock(function () {
     if (wasSent(k, r.id)) return false;
-    const ok = linePush(oneText(k, r, refData()));
+    const ok = sendOne(k, r, refData());
     if (ok) markSent([k + ':' + r.id]);
     return ok;
   });
@@ -86,16 +87,21 @@ function kindOf(r) {
   if (r.status === 'pending' && !r.imported && !r.garbage) return 'req';
   return '';
 }
-function oneText(k, r, ref) {
-  const a = (r.assignments || [])[0] || {};
+// การ์ดงานเดี่ยว: 🚨 หัวแดง · 🛒 หัวเขียว
+function sendOne(k, r, ref) {
+  const a = (r.assignments || [])[0] || {}, car = carText(ref, a.vehicleId), drv = shortName(dName(ref, a.driverId));
+  const out = 'ออก ' + tm(a.departedAt || r.startAt) + ' น.';
   if (k === 'med') {
     const m = r.medical || {};
-    return '🚨 งานฉุกเฉินนำส่งผู้ป่วย\n🏥 ' + destText(r) + ' · ผู้ป่วย ' + (m.patients || '-') + ' คน\n🚐 ' + carText(ref, a.vehicleId) + ' · คนขับ ' + shortName(dName(ref, a.driverId)) +
-      '\n👩‍⚕️ ผู้ดูแล ' + ((m.carer || {}).name || '-') + '\n🕒 ออก ' + tm(a.departedAt || r.startAt) + (m.backdated ? ' (บันทึกย้อนหลัง)' : '');
+    return lineFlex('🚨 งานฉุกเฉิน → ' + destText(r) + ' · ' + car + ' · ' + drv + ' · ' + out,
+      fxBubble(FX.red, '🚨 งานฉุกเฉินนำส่งผู้ป่วย', out + (m.backdated ? ' (บันทึกย้อนหลัง)' : ''), [
+        fxKV('ไปที่', destText(r), true), fxKV('ผู้ป่วย', (m.patients || '-') + ' คน'), fxKV('รถ', car), fxKV('คนขับ', drv), fxKV('ผู้ดูแล', (m.carer || {}).name)
+      ]));
   }
   const s = r.supply || {};
-  return '🛒 ออกซื้อ/รับของ\n🏪 ' + (s.shop || destText(r)) + (s.dept ? ' · ให้' + s.dept : '') + '\n🚐 ' + carText(ref, a.vehicleId) + ' · คนขับ ' + shortName(dName(ref, a.driverId)) +
-    '\n🕒 ออก ' + tm(a.departedAt || r.startAt) + (s.backdated ? ' (บันทึกย้อนหลัง)' : '');
+  return lineFlex('🛒 ออกซื้อ/รับของ → ' + (s.shop || destText(r)) + ' · ' + car + ' · ' + drv + ' · ' + out,
+    fxBubble(FX.green, '🛒 ออกซื้อ/รับของ', out + (s.backdated ? ' (บันทึกย้อนหลัง)' : ''), [
+      fxKV('ที่', s.shop || destText(r), true)].concat(s.dept ? [fxKV('ให้', s.dept)] : []).concat([fxKV('รถ', car), fxKV('คนขับ', drv)])));
 }
 
 // ───────── ตรวจทุก 10 นาที: สรุปเช้า · สรุปเที่ยง · สำรองงานฉุกเฉิน/ซื้อของ ─────────
@@ -112,13 +118,13 @@ function lineTick() {
     let ref = null;
     rs.filter(function (r) { const k = kindOf(r); return (k === 'med' || k === 'sup') && !wasSent(k, r.id); }).sort(byCreated).forEach(function (r) {
       const k = kindOf(r);
-      if (linePush(oneText(k, r, ref || (ref = refData())))) markSent([k + ':' + r.id]);
+      if (sendOne(k, r, ref || (ref = refData()))) markSent([k + ':' + r.id]);
     });
     if (rs.length) p.setProperty('LINE_LAST_MED', maxCreated(rs));
   });
 }
 
-// ───────── ☀️ สรุปเช้า (แบบ ก · เรียงตามเวลา) ─────────
+// ───────── ☀️ สรุปเช้า (เรียงตามเวลา) ─────────
 function lineMorning(force) {
   const p = PropertiesService.getScriptProperties();
   if (!p.getProperty('LINE_GROUP_ID')) return;
@@ -129,42 +135,44 @@ function lineMorning(force) {
     const open = fsQuery('requests', 'endAt', 'GREATER_THAN_OR_EQUAL', t0.toISOString()).filter(function (r) { return ['approved', 'ontrip', 'pending'].indexOf(r.status) >= 0 && !r.garbage && !r.supply && !r.medical; });
     // งานวันนี้: ออกวันนี้ (งานที่ออกก่อนวันนี้และยังไม่จบ = รถไม่ว่าง)
     const trips = open.filter(function (r) { return new Date(r.startAt) >= t0 && new Date(r.startAt) < t1; }).sort(byStart);
-    // รถไม่ว่าง: ค้างคืน/หลายวันต่อเนื่อง · ซ่อมบำรุง/งดให้บริการ · ยังไม่กดกลับจากเมื่อวาน
+    // รถไม่ว่าง: ค้างคืน/หลายวันต่อเนื่อง · ซ่อมบำรุง · ยังไม่กดกลับจากเมื่อวาน
     const busy = [];
     open.filter(function (r) { return new Date(r.startAt) < t0 && r.status !== 'pending'; }).forEach(function (r) {
-      (r.assignments || []).forEach(function (a) { if (a.status !== 'returned') busy.push({ v: a.vehicleId, text: (destText(r) + ' · ถึง ' + dmShort(r.endAt) + ' ' + tm(r.endAt)) + (a.driverId ? ' (' + shortName(dName(ref, a.driverId)) + ')' : '') }); });
+      (r.assignments || []).forEach(function (a) { if (a.status !== 'returned') busy.push({ v: a.vehicleId, text: destText(r) + ' · ถึง ' + dmShort(r.endAt) + ' ' + tm(r.endAt) + (a.driverId ? ' · ' + shortName(dName(ref, a.driverId)) : '') }); });
     });
     const late = fsQuery('requests', 'status', 'EQUAL', 'ontrip').filter(function (r) { return !r.garbage && new Date(r.endAt) < t0; });
-    late.forEach(function (r) { (r.assignments || []).forEach(function (a) { if (a.status === 'ontrip') busy.push({ v: a.vehicleId, text: '⏰ ยังไม่กดกลับถึง (ควรกลับ ' + dmShort(r.endAt) + ' ' + tm(r.endAt) + ' · ' + shortName(dName(ref, a.driverId)) + ')' }); }); });
+    late.forEach(function (r) { (r.assignments || []).forEach(function (a) { if (a.status === 'ontrip') busy.push({ v: a.vehicleId, bad: true, text: '⏰ ยังไม่กดกลับถึง · ควรกลับ ' + dmShort(r.endAt) + ' ' + tm(r.endAt) + ' · ' + shortName(dName(ref, a.driverId)) }); }); });
     Object.keys(ref.vehicles).forEach(function (id) {
       const v = ref.vehicles[id], m = v.maint || {};
       if (v.active === false) return;
       if (m.active && (!m.from || new Date(m.from) < t1) && (!m.to || new Date(m.to) >= t0)) busy.push({ v: id, text: '🔧 ' + (m.note || 'ซ่อมบำรุง') + (m.to ? ' ถึง ' + dmShort(m.to) : '') });
     });
     const busyCars = {}; busy.forEach(function (b) { busyCars[b.v] = 1; }); trips.forEach(function (r) { (r.assignments || []).forEach(function (a) { busyCars[a.vehicleId] = 1; }); });
-    const lines = ['☀️ สรุปงานวันนี้ · ' + TH_SHORT_D[t0.getDay()] + ' ' + dmy(t0), 'มีงาน ' + trips.length + ' งาน · รถไม่ว่าง ' + Object.keys(busyCars).length + ' คัน'];
-    lines.push('', '🗓 งานวันนี้');
-    if (!trips.length) lines.push('ไม่มีงาน');
-    trips.forEach(function (r, i) {
-      const as = r.assignments || [], rq = r.requester || {};
-      lines.push((NUM[i] || (i + 1) + '.') + ' ' + tm(r.startAt) + '–' + (sameDay(r.startAt, r.endAt) ? tm(r.endAt) : dmShort(r.endAt) + ' ' + tm(r.endAt)) + ' ' + destText(r));
-      if (!as.length) lines.push('   ⚠ ยังไม่จัดรถ' + (r.status === 'pending' ? ' (รอตรวจสอบ)' : ''));
-      as.forEach(function (a) { lines.push('   🚐 ' + carText(ref, a.vehicleId) + ' · ' + (a.driverId ? shortName(dName(ref, a.driverId)) : '⚠ ยังไม่ระบุคนขับ')); });
-      lines.push('   👤 ' + (rq.name || '-') + (rq.dept ? ' (' + shortDept(rq.dept) + ')' : '') + ' · ' + pax(r) + ' คน');
-    });
-    if (busy.length) {
-      lines.push('', '🚫 รถไม่ว่าง');
-      busy.forEach(function (b) { lines.push('• ' + carText(ref, b.v) + ' · ' + b.text); });
-    }
     const off = Object.keys(ref.vehicles).map(function (id) { return ref.vehicles[id]; }).filter(function (v) { return v.active !== false && v.bookable === false && !(v.maint && v.maint.active); });
-    if (off.length) lines.push('• งดให้บริการ: ' + off.map(function (v) { return v.name; }).join(', '));
     const docs = docItems(ref);
-    if (docs.length) {
-      lines.push('');
-      docs.forEach(function (x) { lines.push('📄 ' + x.who + ' ' + x.label + (x.days < 0 ? ' หมดแล้ว ' + (-x.days) + ' วัน' : ' อีก ' + x.days + ' วัน')); });
+
+    const title = '☀️ งานวันนี้ · ' + TH_SHORT_D[t0.getDay()] + ' ' + dmy(t0), sub = 'มีงาน ' + trips.length + ' งาน · รถไม่ว่าง ' + Object.keys(busyCars).length + ' คัน';
+    const body = [];
+    if (!trips.length) body.push(fxT('วันนี้ไม่มีงาน', { color: FX.muted }));
+    trips.slice(0, LINE_CONFIG.MAX_ROWS).forEach(function (r, i) {
+      const as = r.assignments || [], rq = r.requester || {};
+      const right = [fxT(destText(r), { weight: 'bold' })];
+      if (!as.length) right.push(fxT('⚠ ยังไม่จัดรถ' + (r.status === 'pending' ? ' (รอตรวจสอบ)' : ''), { size: 'xs', color: FX.warn, weight: 'bold' }));
+      as.forEach(function (a) { right.push(fxT('🚐 ' + carText(ref, a.vehicleId) + ' · ' + (a.driverId ? shortName(dName(ref, a.driverId)) : '⚠ ยังไม่ระบุคนขับ'), { size: 'xs', color: a.driverId ? FX.ink : FX.warn })); });
+      right.push(fxT('👤 ' + (rq.name || '-') + (rq.dept ? ' (' + shortDept(rq.dept) + ')' : '') + ' · ' + pax(r) + ' คน', { size: 'xs', color: FX.muted }));
+      body.push(fxRow(i, [fxT(tm(r.startAt), { weight: 'bold' }), fxT(sameDay(r.startAt, r.endAt) ? tm(r.endAt) : 'ถึง ' + dmShort(r.endAt), { size: 'xs', color: FX.muted })], right));
+    });
+    if (trips.length > LINE_CONFIG.MAX_ROWS) body.push(fxT('… และอีก ' + (trips.length - LINE_CONFIG.MAX_ROWS) + ' งาน (ดูในเว็บ)', { size: 'xs', color: FX.muted, margin: 'md' }));
+    if (busy.length || off.length) {
+      body.push(fxSep(), fxHead('🚫 รถไม่ว่าง'));
+      busy.forEach(function (b) { body.push(fxPair(carText(ref, b.v), b.text, b.bad)); });
+      if (off.length) body.push(fxPair('งดให้บริการ', off.map(function (v) { return v.name; }).join(', ')));
     }
-    lines.push(quotaText(true));
-    if (linePush(lines.join('\n')) && !force) p.setProperty('LINE_MORNING_DATE', todayKey());
+    if (docs.length) {
+      body.push(fxSep(), fxHead('📄 เอกสารใกล้หมดอายุ'));
+      docs.forEach(function (x) { body.push(fxPair(x.who, x.label + (x.days < 0 ? ' หมดแล้ว ' + (-x.days) + ' วัน' : ' อีก ' + x.days + ' วัน'), x.days < 0)); });
+    }
+    if (lineFlex(title + '\n' + sub, fxBubble(FX.navy, title, sub, body, quotaText(true))) && !force) p.setProperty('LINE_MORNING_DATE', todayKey());
   });
 }
 
@@ -181,16 +189,42 @@ function lineNoon(force) {
     const finish = function () { if (!force) { p.setProperty('LINE_NOON_DATE', todayKey()); if (all.length) p.setProperty('LINE_LAST_NEW', maxCreated(all)); } };
     if (!news.length) return finish();   // ไม่มีคำขอใหม่ = ไม่ส่ง (ประหยัดโควตา)
     const cats = catNames();
-    const lines = ['📋 คำขอใหม่ ' + news.length + ' รายการ (ตั้งแต่ ' + LINE_CONFIG.NOON_HOUR + '.00 เมื่อวาน)', ''];
-    news.forEach(function (r, i) {
+    const title = '📋 คำขอใหม่ ' + news.length + ' รายการ', sub = 'รอตรวจสอบทั้งหมด ' + pend + ' รายการ';
+    const body = [];
+    news.slice(0, LINE_CONFIG.MAX_ROWS).forEach(function (r, i) {
       const rq = r.requester || {};
-      lines.push((NUM[i] || (i + 1) + '.') + ' ' + r.id + (r.order ? ' ⭐ คำสั่ง ผอ.' : '') + ' · ไป ' + dt(r.startAt) + (sameDay(r.startAt, r.endAt) ? '–' + tm(r.endAt) : ' ถึง ' + dmShort(r.endAt)));
-      lines.push('   📍 ' + destText(r));
-      lines.push('   👤 ' + (r.order ? (r.order.byName || rq.name || '-') : (rq.name || '-')) + (rq.dept && !r.order ? ' (' + shortDept(rq.dept) + ')' : '') + ' · ' + pax(r) + ' คน' + (r.category && !r.order ? ' · ' + (r.category === 'other' ? (r.categoryOther || 'อื่น ๆ') : (cats[r.category] || '')) : ''));
+      const who = r.order ? (r.order.byName || rq.name || '-') : (rq.name || '-') + (rq.dept ? ' (' + shortDept(rq.dept) + ')' : '');
+      const cat = r.order ? '⭐ คำสั่ง ผอ.' : r.category ? (r.category === 'other' ? (r.categoryOther || 'อื่น ๆ') : (cats[r.category] || '')) : '';
+      const right = [fxT(destText(r), { weight: 'bold' }), fxT('👤 ' + who + ' · ' + pax(r) + ' คน', { size: 'xs', color: FX.ink }),
+        fxT([sameDay(r.startAt, r.endAt) ? 'กลับ ' + tm(r.endAt) : 'ถึง ' + dmShort(r.endAt) + ' ' + tm(r.endAt), cat, r.id].filter(String).join(' · '), { size: 'xxs', color: r.order ? FX.warn : FX.muted })];
+      body.push(fxRow(i, [fxT(TH_SHORT_D[dayOf(r.startAt)] + ' ' + dmShort(r.startAt), { size: 'xs', weight: 'bold' }), fxT(tm(r.startAt), { size: 'xs', color: FX.muted })], right, '72px'));
     });
-    lines.push('', '📋 รอตรวจสอบทั้งหมด ' + pend + ' รายการ');
-    if (linePush(lines.join('\n'))) finish();
+    if (news.length > LINE_CONFIG.MAX_ROWS) body.push(fxT('… และอีก ' + (news.length - LINE_CONFIG.MAX_ROWS) + ' รายการ (ดูในเว็บ)', { size: 'xs', color: FX.muted, margin: 'md' }));
+    if (lineFlex(title + ' · ' + sub, fxBubble(FX.blue, title, sub, body))) finish();
   });
+}
+
+// ───────── ส่วนประกอบการ์ด Flex ─────────
+function fxT(text, o) { return Object.assign({ type: 'text', text: String(text === null || text === undefined || text === '' ? '-' : text), size: 'sm', color: FX.ink, wrap: true }, o || {}); }
+function fxV(contents, o) { return Object.assign({ type: 'box', layout: 'vertical', contents: contents }, o || {}); }
+function fxH(contents, o) { return Object.assign({ type: 'box', layout: 'horizontal', contents: contents }, o || {}); }
+function fxSep() { return { type: 'separator', margin: 'lg', color: FX.line }; }
+function fxHead(t) { return fxT(t, { weight: 'bold', size: 'sm', color: FX.muted, margin: 'lg' }); }
+// แถวงาน: คอลัมน์ซ้าย (เวลา/วันที่) กว้างคงที่ · ขวา (รายละเอียด)
+function fxRow(i, left, right, w) {
+  return fxH([fxV(left, { width: w || '52px', flex: 0 }), fxV(right, { spacing: 'xs' })], { spacing: 'md', margin: i ? 'lg' : 'none' });
+}
+// แถวคู่: ชื่อรถ/คน (ตัวหนา) · รายละเอียด
+function fxPair(a, b, bad) { return fxH([fxT(a, { size: 'xs', weight: 'bold', flex: 2 }), fxT(b, { size: 'xs', color: bad ? FX.bad : FX.muted, flex: 3 })], { spacing: 'md', margin: 'sm' }); }
+function fxKV(k, v, big) { return fxH([fxT(k, { size: 'sm', color: FX.muted, flex: 0 }), fxT(v, { size: big ? 'md' : 'sm', weight: big ? 'bold' : 'regular', align: 'end' })], { spacing: 'lg', margin: 'sm' }); }
+function fxBubble(color, title, sub, body, foot) {
+  const b = {
+    type: 'bubble', size: 'giga',
+    header: fxV([fxT(title, { color: '#ffffff', weight: 'bold', size: 'md' })].concat(sub ? [fxT(sub, { color: FX.sub, size: 'xs' })] : []), { backgroundColor: color, paddingAll: '14px', spacing: 'xs' }),
+    body: fxV(body.length ? body : [fxT('-')], { paddingAll: '14px', spacing: 'none' })
+  };
+  if (foot) b.footer = fxV([fxT(foot, { size: 'xxs', color: FX.muted })], { paddingAll: '10px', paddingStart: '14px' });
+  return b;
 }
 
 // ───────── ข้อมูลอ้างอิง ─────────
@@ -241,11 +275,17 @@ function lineApi(method, path, payload) {
   if (res.getResponseCode() !== 200) throw new Error('LINE ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
   return JSON.parse(res.getContentText() || '{}');
 }
-function linePush(text) {
+// msg = ข้อความธรรมดา (string) หรือ message object (เช่น การ์ด Flex)
+function linePush(msg) {
   const to = PropertiesService.getScriptProperties().getProperty('LINE_GROUP_ID');
   if (!to) return false;
-  try { lineApi('post', '/v2/bot/message/push', { to: to, messages: [{ type: 'text', text: String(text).slice(0, 4900) }] }); return true; }
+  const m = typeof msg === 'string' ? { type: 'text', text: msg.slice(0, 4900) } : msg;
+  try { lineApi('post', '/v2/bot/message/push', { to: to, messages: [m] }); return true; }
   catch (e) { Logger.log('ส่ง LINE ไม่สำเร็จ: ' + e.message); return false; }
+}
+// ส่งการ์ด · alt = ข้อความที่เห็นบนแจ้งเตือนมือถือ · การ์ดมีปัญหา → ส่ง alt เป็นข้อความแทน (งานไม่หลุด)
+function lineFlex(alt, bubble) {
+  return linePush({ type: 'flex', altText: String(alt).slice(0, 400), contents: bubble }) || linePush(String(alt));
 }
 function lineReply(token, text) {   // ตอบกลับ (ไม่นับโควตา)
   try { if (token) lineApi('post', '/v2/bot/message/reply', { replyToken: token, messages: [{ type: 'text', text: text }] }); } catch (e) { Logger.log(e.message); }
@@ -253,7 +293,7 @@ function lineReply(token, text) {   // ตอบกลับ (ไม่นับ
 function quotaText(short) {
   try {
     const q = lineApi('get', '/v2/bot/message/quota'), c = lineApi('get', '/v2/bot/message/quota/consumption');
-    return '📊 โควตา LINE ใช้ไป ' + c.totalUsage + (q.type === 'limited' ? '/' + q.value : '') + (short ? '' : ' ข้อความ');
+    return '📊 โควตา LINE เดือนนี้ใช้ไป ' + c.totalUsage + (q.type === 'limited' ? '/' + q.value : '') + (short ? '' : ' ข้อความ');
   } catch (e) { return '📊 ดูโควตาไม่ได้: ' + e.message; }
 }
 
@@ -285,11 +325,11 @@ function fsQuery(col, field, op, value) {
   return (r || []).filter(function (x) { return x.document; }).map(function (x) { return fsDoc(x.document); });
 }
 
-// ───────── จัดรูปข้อความ ─────────
-function tm(iso) { return iso ? Utilities.formatDate(new Date(iso), TZ, 'HH:mm') : '-'; }
+// ───────── จัดรูปวันที่ / ข้อความ ─────────
+function tm(iso) { return iso ? Utilities.formatDate(new Date(iso), TZ, 'HH:mm').replace(':', '.') : '-'; }   // 07.30
 function dmy(d) { const s = Utilities.formatDate(d, TZ, 'd M yyyy').split(' '); return s[0] + ' ' + TH_SHORT_M[Number(s[1]) - 1] + ' ' + String(Number(s[2]) + 543).slice(2); }
 function dmShort(iso) { const s = Utilities.formatDate(new Date(iso), TZ, 'd M').split(' '); return s[0] + ' ' + TH_SHORT_M[Number(s[1]) - 1]; }
-function dt(iso) { const d = new Date(iso); return TH_SHORT_D[Number(Utilities.formatDate(d, TZ, 'u')) % 7] + ' ' + dmShort(iso) + ' ' + tm(iso); }
+function dayOf(iso) { return Number(Utilities.formatDate(new Date(iso), TZ, 'u')) % 7; }
 function sameDay(a, b) { return Utilities.formatDate(new Date(a), TZ, 'yyyyMMdd') === Utilities.formatDate(new Date(b), TZ, 'yyyyMMdd'); }
 function destText(r) { return (r.destinations || []).map(function (d) { return d.name; }).join(' → ') || '-'; }
 function carText(ref, id) { const v = ref.vehicles[id] || {}; return (v.name || '-') + (v.plate ? ' (' + String(v.plate).replace(/\s*(กรุงเทพมหานคร|กรุงเทพ|กทม\.?|ปทุมธานี)$/, '') + ')' : ''); }

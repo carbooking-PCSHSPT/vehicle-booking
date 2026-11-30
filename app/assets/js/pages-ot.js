@@ -159,15 +159,20 @@
     const rows = [];
     dormDrivers().forEach(d => rows.push({ d, dorm: true, label: weekend ? 'คนขับหอพัก · งานฉุกเฉิน (ทั้งวัน)' : night ? 'คนขับหอพัก · งานฉุกเฉิน ตอนนี้' : 'คนขับหอพัก · งานฉุกเฉิน หลัง 18.00 น.' }));
     if (wd >= 1 && wd <= 5 && !night) { const e = S.driver(dutyOf(weekStart(today, 1), roster('eveRoster'))); if (e) rows.unshift({ d: e, label: 'เวรเย็นวันนี้ · อยู่ถึง 18.00 น.' }); }
-    if (wd === 0 && mins >= 5 * 60 && mins < 16 * 60 + 30) { const su = S.driver(dutyOf(today, roster('dutyRoster'))); if (su) rows.push({ d: su, label: 'เวรวันอาทิตย์ · ถึง 16.30 น.' }); }
+    if (wd === 0 && mins >= 5 * 60 && mins < 16 * 60 + 30) { const su = S.driver(dutyOf(today, roster('dutyRoster'))); if (su) rows.push({ d: su, sun: true, label: 'เวรวันอาทิตย์ · ถึง 16.30 น.' }); }
     if (!rows.length) return '';
     const tel = p => String(p || '').replace(/[^0-9+]/g, '');
-    const nDorm = rows.filter(x => x.dorm).length;
+    const one = x => `<div class="dy-row"><div class="dy-ic">${icon('clock')}</div>
+        <div class="dy-main"><small>${x.label}</small><b>${esc(x.d.name)}</b></div>
+        ${x.d.phone ? `<a class="btn btn-primary dy-call" href="tel:${esc(tel(x.d.phone))}">${icon('phone')} โทร ${esc(x.d.phone)}</a>` : ''}</div>`;
+    // คนขับหอพักทุกคนรวมในการ์ดเดียว: หัวการ์ดครั้งเดียว · แถวชื่อ + ปุ่มโทร
+    const dorms = rows.filter(x => x.dorm);
+    const dormBox = dorms.length ? `<div class="dy-row dorm dy-grp">
+        <div class="dy-head"><div class="dy-ic">${icon('alert')}</div><div class="dy-main"><b>${dorms[0].label}</b><span>นำส่งผู้ป่วย${dorms.length > 1 ? ' · โทรคนใดก็ได้ ไม่ติดโทรอีกคน' : ''}</span></div></div>
+        ${dorms.map(x => `<div class="dy-p"><b>${esc(x.d.name)}</b>${x.d.phone ? `<a class="btn btn-danger btn-sm" href="tel:${esc(tel(x.d.phone))}">${icon('phone')} ${esc(x.d.phone)}</a>` : ''}</div>`).join('')}
+      </div>` : '';
     return `<div class="duty-card reveal">
-      ${rows.map(x => `<div class="dy-row ${x.dorm ? 'dorm' : ''}"><div class="dy-ic">${icon(x.dorm ? 'alert' : 'clock')}</div>
-        <div class="dy-main"><small>${x.label}</small><b>${esc(x.d.name)}</b>${x.dorm ? '<span>งานฉุกเฉินนำส่งผู้ป่วย</span>' : ''}</div>
-        ${x.d.phone ? `<a class="btn ${x.dorm ? 'btn-danger' : 'btn-primary'} dy-call" href="tel:${esc(tel(x.d.phone))}">${icon('phone')} โทร ${esc(x.d.phone)}</a>` : ''}</div>`).join('')}
-      ${nDorm > 1 ? '<p class="dy-next">คนขับหอพักพร้อมทุกวัน · โทรคนใดก็ได้ ถ้าไม่ติดโทรอีกคน</p>' : ''}
+      ${rows.filter(x => !x.dorm && !x.sun).map(one).join('')}${dormBox}${rows.filter(x => x.sun).map(one).join('')}
     </div>`;
   };
   // เวรวันนี้ของคนขับ (ใช้หน้าแรกคนขับ)
