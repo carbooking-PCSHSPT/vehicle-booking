@@ -462,21 +462,27 @@
       <div class="job-body">
         <h3>${esc(S.destName(r))}</h3>
         <p class="muted" style="font-size:.9rem">${esc(r.purpose)}</p>
-        <div class="job-info">
-          <div><small>รถ</small><b>${esc(v.name || '-')}</b><br>${esc(v.plate || '')}</div>
-          <div><small>เวลา</small>${fmt.range(r.startAt, r.endAt)}</div>
-          <div><small>จุดนัดขึ้นรถ</small>${esc(r.pickup || '-')}</div>
-          <div><small>ผู้เดินทาง</small>${S.paxText(r)}</div>
-          <div class="full"><small>ผู้ขอใช้รถ</small>${esc(r.requester.name)} · <a class="link" href="tel:${esc(r.contactPhone || r.requester.phone)}">${esc(r.contactPhone || r.requester.phone || '')}</a></div>
-          ${(r.destinations || []).length ? `<div class="full"><small>ปลายทาง <span class="muted">· กดชื่อสถานที่เพื่อเปิด Google Maps</span></small>${r.destinations.map((d, k) => `<a class="gm-dest" href="${C.gmapPlace(d)}" target="_blank" rel="noopener">${icon('pin')}<span><b>${r.destinations.length > 1 ? `${k + 1}. ` : ''}${esc(d.name)}</b>${d.address || d.province ? `<small>${esc(d.address || d.province)}</small>` : ''}<small class="gm-ll">${C.hasLL(d) ? `ตามพิกัดที่ครูปัก ${(+d.lat).toFixed(5)}, ${(+d.lng).toFixed(5)}` : 'ไม่มีพิกัด — ค้นจากชื่อสถานที่'}</small></span>${icon('arrowUR')}</a>`).join('')}${r.totalKm ? `<span class="muted">ระยะทางรวมประมาณ ${fmt.num(r.totalKm, 0)} กม. (ไป + กลับ)</span>` : ''}
-            <a class="btn btn-ghost btn-sm gm-nav" href="${C.gmapRoute(r.destinations)}" target="_blank" rel="noopener">${icon('navigation')} นำทางด้วย Google Maps${r.destinations.length > 1 ? ` (ทุกจุด ${r.destinations.length} แห่ง)` : ''}</a></div>` : ''}
-          ${r.waitMode ? `<div class="full wait-${r.waitMode}"><small>ระหว่างทำธุระ</small><b>${esc(S.WAIT_MODES[r.waitMode])}</b>${r.waitMode === 'call' ? ` · ผู้ขอจะโทรเรียก <a class="link" href="tel:${esc(r.contactPhone || r.requester.phone)}">${esc(r.contactPhone || r.requester.phone || '')}</a>` : ''}</div>` : ''}
-          ${a.note ? `<div class="full" style="background:var(--gold-50)"><small>หมายเหตุจากแอดมิน</small>${esc(a.note)}</div>` : ''}
-          ${S.tripTag(r) ? `<div class="full"><small>ลักษณะการเดินทาง</small>${S.tripTag(r).text}${S.tripType(r) === 'daily' ? ` · ออก ${fmt.time(r.startAt)} กลับ ${fmt.time(r.endAt)} น. ทุกวัน` : ''}${r.lodging ? ' · ที่พัก ' + esc(r.lodging) : ''}</div>` : ''}
-          ${others.length ? `<div class="full"><small>รถคันอื่นในทริปเดียวกัน</small>${others.map(o => `${esc(C.vName(o.vehicleId))} · ${esc(C.dName(o.driverId))}`).join('<br>')}</div>` : ''}
-          ${a.odoStart != null || a.odoEnd != null ? `<div class="full"><small>เลขไมล์</small>${a.odoStart != null ? fmt.num(a.odoStart) : '—'} → ${a.odoEnd != null ? fmt.num(a.odoEnd) : '—'}${a.odoStart != null && a.odoEnd != null ? ` <b>(${fmt.num(a.odoEnd - a.odoStart)} กม.)</b>` : ''}</div>` : ''}
-          ${mine.length ? `<div class="full"><small>ค่าใช้จ่ายที่บันทึก</small>${mine.map(e => `${esc(Pages._expTitle(e))} ${fmt.money(e.amount)} บ.${e.liters ? ` (${e.liters} ล.)` : ''}`).join('<br>')}</div>` : ''}
-        </div>
+        ${(() => {
+          // ข้อมูลแบบกระชับ: แถวละบรรทัด (หัวข้อซ้าย · ข้อมูลขวา) · งานที่คนขับเปิดเอง (ฉุกเฉิน/ซื้อของ) ไม่แสดงผู้ขอ
+          const ph = r.contactPhone || r.requester.phone, tel = p => `<a class="link" href="tel:${esc(String(p).replace(/[^0-9+]/g, ''))}">${esc(p)}</a>`;
+          const own = r.medical || r.supply || r.garbage, m = r.medical || {};
+          const row = (k, val, cls = '') => `<div class="jx-r ${cls}"><small>${k}</small><div>${val}</div></div>`;
+          return `<div class="jx">
+            ${row('รถ', `<b>${esc(v.name || '-')}</b>${v.plate ? ` · ${esc(v.plate)}` : ''}`)}
+            ${row('เวลา', fmt.range(r.startAt, r.endAt))}
+            ${r.medical ? row('ผู้ป่วย', `${m.patients || '-'} คน`) + row('ผู้ดูแล', `${esc((m.carer || {}).name || '-')}${(m.carer || {}).phone ? ' · ' + tel(m.carer.phone) : ''}`) : ''}
+            ${r.supply && r.supply.dept ? row('ให้', esc(r.supply.dept)) : ''}
+            ${own ? '' : row('ขึ้นรถ', `${esc(r.pickup || '-')} · ${S.paxText(r)}`) + row('ผู้ขอ', `${esc(r.requester.name)}${ph ? ' · ' + tel(ph) : ''}`)}
+            ${r.waitMode ? row('ระหว่างรอ', `<b>${esc(S.WAIT_MODES[r.waitMode])}</b>${r.waitMode === 'call' && ph ? ` · ผู้ขอจะโทรเรียก` : ''}`, 'wait-' + r.waitMode) : ''}
+            ${a.note ? row('แอดมินฝาก', esc(a.note), 'jx-note') : ''}
+            ${S.tripTag(r) ? row('ลักษณะ', `${S.tripTag(r).text}${S.tripType(r) === 'daily' ? ` · ออก ${fmt.time(r.startAt)} กลับ ${fmt.time(r.endAt)} น. ทุกวัน` : ''}${r.lodging ? ' · ที่พัก ' + esc(r.lodging) : ''}`) : ''}
+            ${others.length ? row('รถคันอื่น', others.map(o => `${esc(C.vName(o.vehicleId))} · ${esc(C.dName(o.driverId))}`).join('<br>')) : ''}
+            ${a.odoStart != null || a.odoEnd != null ? row('เลขไมล์', `${a.odoStart != null ? fmt.num(a.odoStart) : '—'} → ${a.odoEnd != null ? fmt.num(a.odoEnd) : '—'}${a.odoStart != null && a.odoEnd != null ? ` <b>(${fmt.num(a.odoEnd - a.odoStart)} กม.)</b>` : ''}`) : ''}
+            ${mine.length ? row('ค่าใช้จ่าย', mine.map(e => `${esc(Pages._expTitle(e))} ${fmt.money(e.amount)} บ.${e.liters ? ` (${e.liters} ล.)` : ''}`).join('<br>')) : ''}
+          </div>
+          ${(r.destinations || []).length ? `<div class="jx-dest">${r.destinations.map((d, k) => `<a class="gm-dest" href="${C.gmapPlace(d)}" target="_blank" rel="noopener">${icon('pin')}<span><b>${r.destinations.length > 1 ? `${k + 1}. ` : ''}${esc(d.name)}</b>${d.address || d.province ? `<small>${esc(d.address || d.province)}</small>` : ''}</span>${icon('arrowUR')}</a>`).join('')}
+            <a class="btn btn-ghost btn-sm gm-nav" href="${C.gmapRoute(r.destinations)}" target="_blank" rel="noopener">${icon('navigation')} นำทางด้วย Google Maps${r.destinations.length > 1 ? ` (${r.destinations.length} จุด)` : ''}${r.totalKm ? ` · ประมาณ ${fmt.num(r.totalKm, 0)} กม.` : ''}</a></div>` : ''}`;
+        })()}
       </div>
       <div class="job-acts">
         ${a.status === 'assigned' ? departBtn(r, i) : ''}
@@ -487,8 +493,9 @@
       </div>
     </article>`;
   }
-  function bindJobs(root) {
-    root.addEventListener('click', async e => {
+  // คลิกในหน้าคนขับ (ใช้ทั้งหน้าหลักและการ์ดรายละเอียดที่เด้งขึ้น)
+  async function onJobClick(e) {
+      const pp = e.target.closest('[data-pop]'); if (pp) { e.preventDefault(); const r = S.request(pp.dataset.pop); if (r) jobPopup(r, +pp.dataset.i); return; }
       const em = e.target.closest('[data-emgo]'); if (em) { const r = await Pages._medicalModal(em.dataset.drv ? { admin: true, driverId: em.dataset.drv } : {}); if (r) App.render(); return; }
       const sp = e.target.closest('[data-spgo]'); if (sp) { const r = await Pages._supplyModal(sp.dataset.drv ? { admin: true, driverId: sp.dataset.drv } : {}); if (r) App.render(); return; }
       const gb = e.target.closest('[data-gb]'); if (gb) { await garbageAction(gb.dataset.gb, gb); App.render(); return; }
@@ -503,7 +510,13 @@
         UI.modal({ title: `${icon('gauge')} เลขไมล์`, body: `<div class="grid2"><div class="field"><label>ตอนออก</label><input id="o1" type="number" inputmode="numeric" value="${a.odoStart ?? ''}"></div><div class="field"><label>ตอนกลับ</label><input id="o2" type="number" inputmode="numeric" value="${a.odoEnd ?? ''}"></div></div>`,
           actions: [{ label: 'ยกเลิก', value: null }, { label: 'บันทึก', kind: 'btn-primary', onClick: async el => { await S.setOdo(r.id, i, { odoStart: el.querySelector('#o1').value, odoEnd: el.querySelector('#o2').value }); UI.toast('บันทึกเลขไมล์แล้ว'); return true; } }] });
       }
-    });
+  }
+  function bindJobs(root) { root.addEventListener('click', onJobClick); }
+  // รายละเอียดงานแบบการ์ดเด้งขึ้น (ไม่ต้องเปลี่ยนหน้า) · กดปุ่มทำงานในการ์ด → ปิดการ์ดก่อนแล้วทำต่อ
+  function jobPopup(r, i) {
+    const a = r.assignments[i]; if (!a) return;
+    UI.modal({ title: `${icon('info')} รายละเอียดงาน`, size: 'lg', body: `<div class="job-pop">${jobCard({ r, a, i }, { detail: true })}</div>`,
+      onOpen(el, close) { el.addEventListener('click', e => { if (e.target.closest('[data-go],[data-fuel],[data-odo]')) close(null); onJobClick(e); }); } });
   }
 
   // ───────── ปฏิทินงานคนขับ ─────────
@@ -566,7 +579,7 @@
     const time = cont ? `<b>ต่อ</b><em>ถึง ${multi ? fmt.dayMonth(e) : fmt.time(e)}</em>`
       : `<b>${fmt.time(s).replace(' น.', '')}</b><em>${multi ? `ถึง ${fmt.dayMonth(e)}` : `ถึง ${fmt.time(e).replace(' น.', '')}`}</em>`;
     const kind = t === 'overnight' ? 'ค้างคืน' : t === 'daily' ? 'ไป-กลับทุกวัน' : t === 'oneway' ? (r.onewayDir === 'pick' ? 'ไปรับ' : r.onewayDir === 'drop' ? 'ไปส่ง' : 'ไปส่ง/ไปรับ') : '';
-    return `<a class="dh-row ${tone(j)}" style="--c:${TONE_C[tone(j)]}" href="${jobHref(j)}">
+    return `<a class="dh-row ${tone(j)}" style="--c:${TONE_C[tone(j)]}" href="${jobHref(j)}" data-pop="${r.id}" data-i="${j.i}">
       <span class="dh-t num">${time}</span>
       <span class="dh-m"><b>${esc(S.destName(r))}</b><small>${multi ? `${nDays(r)} วัน · ${fmt.dayMonth(s)} – ${fmt.dayMonth(e)}` : 'ไป-กลับวันเดียว'}${kind && t !== 'day' ? ` · ${kind}` : ''}</small><small>${icon(kindIcon((S.vehicle(a.vehicleId) || {}).kind))} ${esc(C.vName(a.vehicleId))}</small>${r.waitMode ? `<small class="wait-tag ${r.waitMode}">${esc(S.WAIT_MODES[r.waitMode])}</small>` : ''}</span>
       <span class="dh-s"><span class="pill tone-${tone(j) === 'live' ? 'live pulse' : tone(j)}">${S.ASSIGN[a.status]}</span>${icon('chevR')}</span></a>`;
@@ -584,11 +597,14 @@
     const card = next ? (() => {
       const r = next.r, multi = nDays(r) > 1, onTrip = next.a.status === 'ontrip', soon = !onTrip && UI.sameDay(r.startAt, now);
       const nav = (onTrip || soon) && C.gmapRoute(r.destinations);
+      const own = r.medical || r.supply || r.garbage, ph = !own && (r.contactPhone || r.requester.phone);
+      // สรุปเท่าที่คนขับต้องรู้: ขึ้นรถที่ไหน กี่คน (งานฉุกเฉิน = ผู้ป่วยกี่คน)
+      const brief = r.medical ? `ผู้ป่วย ${r.medical.patients || '-'} คน · ผู้ดูแล ${esc((r.medical.carer || {}).name || '-')}` : r.supply ? (r.supply.dept ? `ให้${esc(r.supply.dept)}` : '') : `${icon('pin')} ขึ้นรถ ${esc(r.pickup || '-')} · ${S.paxText(r)}`;
       return `<div class="dh-next dh-next2 ${onTrip ? 'live' : ''}">
-        <a class="dh-next-main" href="${jobHref(next)}"><small>${onTrip ? '● กำลังเดินทางอยู่' : 'งานถัดไป · ' + (relDay(r.startAt) || dShort(r.startAt))}</small><h3>${esc(S.destName(r))}</h3>
-          <p class="dh-line">${fmt.time(r.startAt).replace(' น.', '')} – ${multi ? dShort(r.endAt) + ' ' : ''}${fmt.time(r.endAt)} · ${esc(C.vName(next.a.vehicleId))}</p></a>
-        ${onTrip ? `<button class="btn btn-ok" data-go="returned" data-r="${r.id}" data-i="${next.i}">${icon('home')} กลับถึงโรงเรียนแล้ว</button>` : soon ? departBtn(r, next.i, 'btn btn-gold') : ''}
-        <div class="dh-sub">${nav ? `<a href="${nav}" target="_blank" rel="noopener">${icon('navigation')} นำทาง</a>` : ''}<a href="${jobHref(next)}">${icon('info')} รายละเอียด</a></div>
+        <a class="dh-next-main" href="${jobHref(next)}" data-pop="${r.id}" data-i="${next.i}"><small>${onTrip ? '● กำลังเดินทางอยู่' : 'งานถัดไป · ' + (relDay(r.startAt) || dShort(r.startAt))}</small><h3>${esc(S.destName(r))}</h3>
+          <p class="dh-line">${fmt.time(r.startAt).replace(' น.', '')} – ${multi ? dShort(r.endAt) + ' ' : ''}${fmt.time(r.endAt)} · ${esc(C.vName(next.a.vehicleId))}</p>${brief ? `<p class="dh-brief">${brief}</p>` : ''}</a>
+        ${onTrip ? `<button class="btn btn-ok" data-go="returned" data-r="${r.id}" data-i="${next.i}">${icon('home')} กลับถึงโรงเรียนแล้ว</button>` : departBtn(r, next.i, 'btn btn-gold')}
+        <div class="dh-sub">${ph ? `<a href="tel:${esc(String(ph).replace(/[^0-9+]/g, ''))}">${icon('phone')} โทร</a>` : ''}${nav ? `<a href="${nav}" target="_blank" rel="noopener">${icon('navigation')} นำทาง</a>` : ''}<a href="${jobHref(next)}" data-pop="${r.id}" data-i="${next.i}">${icon('info')} รายละเอียด</a></div>
       </div>`; })()
       : `<div class="dh-free">${icon('checkCircle')}<b>ตอนนี้ไม่มีงานที่ต้องออก</b></div>`;
     const go = gbDrvOf(d) ? '' : `<div class="go-pair"><button type="button" class="em-go" data-emgo ${adminView ? `data-drv="${d.id}"` : ''}>${icon('alert')}<span><b>ออกงานฉุกเฉิน</b>${adminView ? '<small>บันทึกแทน</small>' : ''}</span></button>
@@ -647,7 +663,7 @@
     return {
       layout: 'driver',
       html: `<div class="drv"><div class="row between" style="margin-bottom:6px"><a class="crumb" href="#/driver${S.isAdmin(S.me) && !S.driverOfUser(S.me) ? `?d=${a.driverId}` : ''}">${icon('arrowL')} งานของฉัน</a>${S.isAdmin(S.me) ? `<a class="crumb" href="#/admin/requests/${r.id}">${icon('shield')} เปิดในหลังบ้าน</a>` : ''}</div>${jobCard({ r, a, i }, { detail: true })}
-        <div class="card" style="margin-top:14px"><div class="card-head"><h3>${icon('activity')} ความเคลื่อนไหว</h3></div>${C.history(r)}</div></div>`,
+        ${S.isAdmin(S.me) ? `<div class="card" style="margin-top:14px"><div class="card-head"><h3>${icon('activity')} ความเคลื่อนไหว</h3></div>${C.history(r)}</div>` : ''}</div>`,
       patch: true,
       mount: bindJobs
     };
