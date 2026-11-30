@@ -1514,6 +1514,7 @@
             <div class="field"><label>งาน</label><input name="unit" value="${esc(s.unit)}"></div>
             <div class="field full"><label>กติกาจองรถ</label><p class="hint" style="margin:0">ทุกหมวดต้องจองก่อน <b>12.00 น. ของวันก่อนเดินทาง</b> (จองล่วงหน้าหลายวันได้) · ด่วนกว่านี้ แอดมินบันทึกแทนที่ "บันทึกคำขอเร่งด่วน"</p></div>
             <div class="field full"><label>${icon('alert')} สถานพยาบาลสำหรับงานฉุกเฉิน (นำส่งผู้ป่วย) <span class="hint" style="font-weight:400">บรรทัดละแห่ง · เรียงตามที่ใช้บ่อย</span></label><textarea name="hospitals" rows="4">${esc(S.hospitals().join('\n'))}</textarea></div>
+            <div class="field full"><label>${icon('users')} ผู้ดูแลที่ไปด้วยในงานฉุกเฉิน <span class="hint" style="font-weight:400">บรรทัดละคน · ชื่อ | หอพัก | เบอร์</span></label><textarea name="carers" rows="6" placeholder="ครูบอล มานะชัย | D4-นิลกมล ม.6 | 085-385-3492">${esc(S.carers().map(c => [c.name, c.dorm, c.phone].join(' | ')).join('\n'))}</textarea><span class="hint">คนขับเลือกจากเมนูนี้ตอนกด "ออกงานฉุกเฉิน" · เบอร์โทรเห็นเฉพาะผู้ที่เข้าสู่ระบบ · เว้นว่าง = ใช้รายชื่อครูในระบบแทน</span></div>
             <div class="field full"><label>${icon('package')} รถที่ใช้ออกซื้อ/รับของได้ <span class="hint" style="font-weight:400">ไม่ติ๊กเลย = รถตู้ทุกคัน + กระบะ 09</span></label><div class="chk-grid">${S.db.vehicles.filter(v => v.active !== false).map(v => `<label class="check"><input type="checkbox" name="supplyVehicles" value="${v.id}" ${(s.supplyVehicles || []).includes(v.id) ? 'checked' : ''}> ${esc(v.name)}</label>`).join('')}</div><span class="hint">ตอนนี้ใช้ได้: ${esc(S.supplyVehicles().map(v => v.name).join(', ') || '-')}</span></div>
             <div class="field full"><label>${icon('package')} ร้าน/สถานที่ที่ไปซื้อ/รับของบ่อย <span class="hint" style="font-weight:400">บรรทัดละแห่ง · ร้านที่คนขับพิมพ์เองจะต่อท้ายให้อัตโนมัติ</span></label><textarea name="shops" rows="3">${esc((s.shops && s.shops.length ? s.shops : S.shops().slice(0, 5)).join('\n'))}</textarea></div>
             <div class="field"><label>${icon('truck')} รถขนขยะ</label><select name="garbageVehicleId"><option value="">— อัตโนมัติ (รถที่ชื่อมีคำว่า "ขยะ") —</option>${S.db.vehicles.map(v => `<option value="${v.id}" ${s.garbageVehicleId === v.id ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select><span class="hint">คนขับประจำรถคันนี้จะเห็นปุ่มใหญ่ "ออกไปทิ้งขยะ" ในหน้างานขับรถ</span></div>
@@ -1591,7 +1592,11 @@
           const dp = e.target.closest('[data-dpl]'); if (dp) { await S.deletePlace(dp.dataset.dpl); App.render(); }
           if (e.target.closest('#pinSchool')) { const p = await Maps.pick({ name: s.school.name, lat: s.school.lat, lng: s.school.lng }); if (p && p.lat != null) { $('#sf', root).lat.value = (+p.lat).toFixed(6); $('#sf', root).lng.value = (+p.lng).toFixed(6); } }
         });
-        $('#sf', root).addEventListener('submit', e => { e.preventDefault(); UI.busy(e.target.querySelector('[type=submit]'), () => S.saveSettings(collect())).then(() => UI.toast('บันทึกการตั้งค่าแล้ว')).catch(() => {}); });
+        // ผู้ดูแลงานฉุกเฉิน: เก็บแยก (มีเบอร์โทร ไม่ให้คนนอกระบบอ่าน) · บันทึกเฉพาะเมื่อแก้
+        const carersTxt = () => String(($('[name=carers]', root) || {}).value || '').split('\n').map(x => x.trim()).filter(Boolean).join('\n');
+        const carers0 = carersTxt();
+        const saveCarers = () => carersTxt() === carers0 ? null : S.saveCarers(carersTxt().split('\n').map(l => { const [name, dorm, phone] = l.split('|').map(x => x.trim()); return { name, dorm, phone }; }));
+        $('#sf', root).addEventListener('submit', e => { e.preventDefault(); UI.busy(e.target.querySelector('[type=submit]'), async () => { await S.saveSettings(collect()); await saveCarers(); }).then(() => UI.toast('บันทึกการตั้งค่าแล้ว')).catch(() => {}); });
       }
     };
   };

@@ -81,7 +81,7 @@ const Store = (() => {
   let authState = 'loading';      // loading | out | in
   let authError = '';
   const listeners = new Set();
-  function emptyDb() { return { settings: defaultSettings(), vehicles: [], drivers: [], users: [], requests: [], places: [], ratings: [], vprivate: {}, signatures: {}, trash: [], ot: [], feedback: [], errlog: [] }; }
+  function emptyDb() { return { settings: defaultSettings(), vehicles: [], drivers: [], users: [], requests: [], places: [], carers: [], ratings: [], vprivate: {}, signatures: {}, trash: [], ot: [], feedback: [], errlog: [] }; }
   const TRASH_DAYS = 30;
   const DOC_KINDS = { act: 'พ.ร.บ.', tax: 'ภาษีรถ', ins: 'ประกันภัย', lic: 'ใบขับขี่' };
   const docExpOf = p => ({ act: (p && p.actExpiry) || '', tax: (p && p.taxExpiry) || '', ins: (p && p.insurance && p.insurance.expiry) || '' });
@@ -527,7 +527,7 @@ const Store = (() => {
       try { const s = JSON.parse(e.newValue); if (s && s.v === 1) { db = s.db; if (me) me = user(me.email) || me; emit(); } } catch (err) { /* ข้าม */ }
     });
     const sessKey = 'pcs-vehicle-session';
-    const cols = { vehicles: 'id', drivers: 'id', users: 'email', requests: 'id', places: 'id', ratings: 'id', trash: 'id', ot: 'id', feedback: 'id', errlog: 'id' };
+    const cols = { vehicles: 'id', drivers: 'id', users: 'email', requests: 'id', places: 'id', carers: 'id', ratings: 'id', trash: 'id', ot: 'id', feedback: 'id', errlog: 'id' };
     return {
       async start() {
         // โหมดทดลองเท่านั้น: ?as=อีเมล หรือ ?as=username เพื่อเข้าเป็นบัญชีตัวอย่างทันที (ใช้สาธิต/ทดสอบ)
@@ -542,7 +542,7 @@ const Store = (() => {
         else if (col === 'vprivate') db.vprivate[id] = clone(data);
         else if (col === 'signatures') (db.signatures = db.signatures || {})[id] = clone(data);
         else {
-          const k = cols[col], list = db[col], i = list.findIndex(x => x[k] === id);
+          const k = cols[col], list = db[col] || (db[col] = []), i = list.findIndex(x => x[k] === id);
           if (i >= 0) list[i] = clone(data); else list.push(clone(data));
         }
         if (me) me = user(me.email) || me;
@@ -562,7 +562,7 @@ const Store = (() => {
       async list(col) { return clone(db[col] || []); },
       async del(col, id) {
         if (col === 'vprivate') delete db.vprivate[id];
-        else db[col] = db[col].filter(x => x[cols[col]] !== id);
+        else db[col] = (db[col] || []).filter(x => x[cols[col]] !== id);
         save(); emit();
       },
       async setCounter(y, n) { db.settings.counter = db.settings.counter || {}; db.settings.counter[y] = n; save(); emit(); },
@@ -620,7 +620,7 @@ const Store = (() => {
     const auth = firebase.auth(), fs = firebase.firestore();
     try { fs.settings({ ignoreUndefinedProperties: true }); } catch (e) { /* ตั้งไว้แล้ว */ }
     fs.enablePersistence({ synchronizeTabs: true }).catch(() => {});
-    const colName = { vehicles: 'vehicles', drivers: 'drivers', users: 'users', requests: 'requests', places: 'places', ratings: 'ratings', vprivate: 'vehiclePrivate', signatures: 'signatures', trash: 'trash', ot: 'ot', feedback: 'feedback', errlog: 'errlog' };
+    const colName = { vehicles: 'vehicles', drivers: 'drivers', users: 'users', requests: 'requests', places: 'places', carers: 'carers', ratings: 'ratings', vprivate: 'vehiclePrivate', signatures: 'signatures', trash: 'trash', ot: 'ot', feedback: 'feedback', errlog: 'errlog' };
     const strip = o => JSON.parse(JSON.stringify(o));
     // แปลงข้อผิดพลาดของ Firestore เป็นข้อความที่ผู้ใช้เข้าใจ (ข้อผิดพลาดจากการตรวจข้อมูลของระบบส่งต่อตามเดิม)
     const friendly = e => {
@@ -703,6 +703,8 @@ const Store = (() => {
       const col = n => fs.collection(n);
       unsubs.push(fs.collection('config').doc('settings').onSnapshot(s => { db = { ...db, settings: { ...defaultSettings(), ...(s.data() || {}) } }; emit(); }, onErr('config')));
       ['vehicles', 'drivers'].forEach(n => { const f = first(n); unsubs.push(col(n).onSnapshot(s => { db = { ...db, [n]: s.docs.map(d => d.data()).sort((a, b) => (a.order || 0) - (b.order || 0)) }; f(); emit(); }, e => { f(); onErr(n)(e); })); });
+      // รายชื่อผู้ดูแลงานฉุกเฉิน (มีเบอร์โทร → อ่านได้เฉพาะผู้ที่เข้าสู่ระบบ) · ยังไม่เผยแพร่กฎใหม่ = ข้ามเงียบ ๆ
+      unsubs.push(col('carers').onSnapshot(s => { db = { ...db, carers: s.docs.map(d => d.data()).sort((a, b) => (a.order || 0) - (b.order || 0)) }; emit(); }, e => console.warn('carers', e && e.code)));
       unsubs.push(col('places').orderBy('count', 'desc').limit(400).onSnapshot(s => { db = { ...db, places: s.docs.map(d => d.data()) }; emit(); }, onErr('places')));
       if (isBack(me)) listenReq('recent', col('requests').where('endAt', '>=', historyCutoff().toISOString()));
       else listenReq('window', col('requests').where('endAt', '>=', new Date(Date.now() - 45 * DAY).toISOString()));
@@ -1248,7 +1250,7 @@ const Store = (() => {
       const v = vehicle(o.vehicleId); if (!v) throw new Error('กรุณาเลือกรถ');
       const hospital = String(o.hospital || '').trim(); if (!hospital) throw new Error('กรุณาเลือกสถานพยาบาล');
       const patients = Math.max(0, Math.round(+o.patients || 0)); if (!patients) throw new Error('กรุณาระบุจำนวนผู้ป่วย');
-      const carer = { name: String((o.carer || {}).name || '').trim(), email: String((o.carer || {}).email || '').trim() };
+      const cr = o.carer || {}, carer = { name: String(cr.name || '').trim(), email: String(cr.email || '').trim(), ...(cr.phone ? { phone: String(cr.phone).trim() } : {}), ...(cr.dorm ? { dorm: String(cr.dorm).trim() } : {}) };
       if (!carer.name) throw new Error('กรุณาระบุผู้ดูแลที่ไปด้วย (ครู/พยาบาล)');
       const now = Date.now(), dep = o.departAt ? new Date(o.departAt) : new Date(now);
       if (isNaN(dep)) throw new Error('เวลาออกไม่ถูกต้อง');
@@ -1289,6 +1291,7 @@ const Store = (() => {
       return mutateReq(id, r => { if (!r.medical) return r; r.medical = { ...r.medical, ack: { by: me.email, byName: me.name || me.email, at: nowISO(), note: String(note || '').trim() } }; r.history.push(H('medicalack', note)); return r; });
     },
     hospitals: () => (db.settings.hospitals && db.settings.hospitals.length ? db.settings.hospitals : HOSPITALS),
+    carers: () => (db.carers || []).filter(c => c && c.name),   // ผู้ดูแลที่ไปด้วยในงานฉุกเฉิน (แอดมินกำหนดในหน้าตั้งค่า)
     selfTrip, noMemo,
     // หมวดที่บอกเวลาเสร็จไม่แน่ชัด → แอดมินบอกคนขับว่า "รอที่นั่น" หรือ "ส่งแล้วกลับ รอโทรเรียกไปรับ" (หมายเหตุถึงคนขับเท่านั้น)
     WAIT_CATS: ['finance', 'goods', 'medical', 'guest', 'docs'],
@@ -1653,6 +1656,15 @@ const Store = (() => {
       await A.put('settings', 'settings', { ...db.settings, ...x });
     },
     async deletePlace(id) { needAdmin(); await A.del('places', id); },
+    // list = [{ name, dorm, phone }] ตามลำดับที่จะแสดง · ชื่อเดิมใช้ id เดิม · ที่ไม่อยู่ในรายการแล้วลบออก
+    async saveCarers(list) {
+      needAdmin();
+      const cur = db.carers || [];
+      const out = list.filter(c => c && String(c.name || '').trim()).map((c, i) => ({ id: (cur.find(x => x.name === c.name.trim()) || {}).id || uid('cr'), order: i, name: c.name.trim(), dorm: String(c.dorm || '').trim(), phone: String(c.phone || '').trim() }));
+      const keep = new Set(out.map(c => c.id));
+      for (const c of cur) if (!keep.has(c.id)) await A.del('carers', c.id);
+      for (const c of out) await A.put('carers', c.id, c);
+    },
     // ═══ ดูแลระบบ: บันทึกข้อผิดพลาดอัตโนมัติ · เรื่องที่ผู้ใช้แจ้ง ═══
     // บันทึกข้อผิดพลาด (เงียบ ไม่แจ้งผู้ใช้ · จำกัด 15 ครั้งต่อการเปิดเว็บ · ข้อความซ้ำบันทึกครั้งเดียว)
     async logError(x = {}) {

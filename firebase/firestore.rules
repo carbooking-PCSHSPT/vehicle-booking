@@ -66,6 +66,8 @@ service cloud.firestore {
     match /vehicles/{id} { allow read: if active(); allow write: if admin(); }
     match /drivers/{id}  { allow read: if active(); allow write: if admin(); }
     match /places/{id}   { allow read: if active(); allow create, update: if active(); allow delete: if admin(); }
+    // ผู้ดูแลที่ไปด้วยในงานฉุกเฉิน (มีเบอร์โทร) — อ่านได้เฉพาะผู้ที่เข้าสู่ระบบ · แอดมินแก้
+    match /carers/{id}   { allow read: if active(); allow write: if admin(); }
     // ข้อมูลเชิงลึกของรถ (พ.ร.บ. ประกัน ประวัติซ่อม) — ไม่เผยแพร่
     match /vehiclePrivate/{id} { allow read: if back(); allow write: if admin(); }
 

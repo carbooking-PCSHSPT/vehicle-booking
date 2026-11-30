@@ -208,8 +208,8 @@
     const defV = [mem('vb-med-v', ''), mine].find(id => id && vs.some(v => v.id === id) && !onTrip(id)) || (vs.find(v => !onTrip(v.id) && v.kind === 'van') || {}).id || '';
     // รายชื่อครูให้เลือก: แอดมินเห็นผู้ใช้ทั้งหมด · คนขับใช้ชื่อผู้ขอใช้รถที่เคยเห็นในระบบ (พิมพ์ชื่อเองได้เสมอ)
     const names = [...new Set([...S.db.users.filter(u => u.active !== false && (u.roles || []).includes('teacher')).map(u => u.name), ...S.db.requests.map(r => (r.requester || {}).name), ...((S.db.settings.committee || []).map(c => c.name))].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
-    const H = S.hospitals();
-    const night = (h => h >= 18 || h < 5)(new Date().getHours());
+    const H = S.hospitals(), CR = S.carers();   // CR = ผู้ดูแลที่แอดมินกำหนด (ว่าง = ใช้รายชื่อครูในระบบ)
+    const night =(h => h >= 18 || h < 5)(new Date().getHours());
     const drivers = S.db.drivers.filter(d => d.active !== false).sort((a, b) => night ? (!!b.dorm - !!a.dorm) : 0);
     const nowL = fmt.local(new Date()), minL = fmt.local(new Date(Date.now() - 24 * 36e5));
     return UI.modal({
@@ -218,13 +218,15 @@
         <div class="note-box red">${icon('alert')}<div>ใช้เมื่อ<b>นำส่งผู้ป่วย/ผู้บาดเจ็บกรณีฉุกเฉิน</b>เท่านั้น · ไม่ต้องขออนุญาตล่วงหน้า ระบบแจ้งแอดมินทันที · กลับถึงแล้วให้ผู้ดูแลลงชื่อ</div></div>
         ${admin ? `<div class="field"><label>คนขับ <b class="req">*</b></label><select name="driverId"><option value="">— เลือกคนขับ —</option>${drivers.map(d => `<option value="${d.id}" ${d.id === driverId ? 'selected' : ''}>${esc(d.name)}${d.dorm ? ' (หอพัก)' : ''}${d.standby ? ' (สำรอง)' : ''}</option>`).join('')}</select></div>` : ''}
         <div class="field"><label>รถที่ใช้ <b class="req">*</b> <span class="hint">(เลือกคันไหนก็ได้ที่ว่าง)</span></label>
-          <div class="em-veh">${vs.map(v => { const busy = onTrip(v.id) && !admin, s = soon(v.id); return `<label class="em-v ${busy ? 'is-busy' : ''}"><input type="radio" name="vehicleId" value="${v.id}" ${v.id === defV ? 'checked' : ''} ${busy ? 'disabled' : ''}><span><b>${esc(v.name)}</b><small>${esc(v.plate || '')}</small>${busy ? '<em class="bad">กำลังเดินทาง</em>' : s ? `<em>${s}</em>` : ''}</span></label>`; }).join('')}</div></div>
+          <select name="vehicleId" class="em-sel">${defV ? '' : '<option value="">— เลือกรถ —</option>'}${vs.map(v => { const busy = onTrip(v.id) && !admin, s = soon(v.id); return `<option value="${v.id}" ${v.id === defV ? 'selected' : ''} ${busy ? 'disabled' : ''}>${esc(v.name)}${v.plate ? ' · ' + esc(v.plate) : ''}${busy ? ' (กำลังเดินทาง)' : s ? ` (${s})` : ''}</option>`; }).join('')}</select></div>
         <div class="field"><label>สถานพยาบาล <b class="req">*</b></label>
-          <div class="em-hos">${[...H, '_'].map(h => `<label class="em-h"><input type="radio" name="hosSel" value="${esc(h)}"><span>${h === '_' ? 'อื่น ๆ (พิมพ์เอง)' : esc(h)}</span></label>`).join('')}</div>
+          <select name="hosSel" class="em-sel"><option value="">— เลือกสถานพยาบาล —</option>${H.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join('')}<option value="_">อื่น ๆ (พิมพ์เอง)</option></select>
           <input name="hosOther" class="em-hos-other" placeholder="ชื่อสถานพยาบาล *" hidden></div>
+        <div class="field"><label>ผู้ดูแลที่ไปด้วย (ครู/พยาบาล) <b class="req">*</b></label>
+          <select name="carerSel" class="em-sel"><option value="">— เลือกผู้ดูแล —</option>${CR.length ? CR.map((c, i) => `<option value="${i}">${esc([c.name, c.dorm, c.phone].filter(Boolean).join(' · '))}</option>`).join('') : names.map(n => `<option value="n:${esc(n)}">${esc(n)}</option>`).join('')}<option value="_">อื่น ๆ (พิมพ์ชื่อเอง)</option></select>
+          <input name="carerOther" class="em-hos-other" placeholder="ชื่อผู้ดูแล *" hidden></div>
         <div class="grid2">
           <div class="field"><label>จำนวนผู้ป่วย <b class="req">*</b></label><div class="em-step"><button type="button" class="icon-btn" data-step="-1" aria-label="ลด">${icon('minus')}</button><input name="patients" type="number" inputmode="numeric" min="1" value="1"><button type="button" class="icon-btn" data-step="1" aria-label="เพิ่ม">${icon('plus')}</button><span>คน</span></div></div>
-          <div class="field"><label>ผู้ดูแลที่ไปด้วย (ครู/พยาบาล) <b class="req">*</b></label><input name="carer" list="emCarer" autocomplete="off" placeholder="เลือกจากรายชื่อ หรือพิมพ์ชื่อเอง"><datalist id="emCarer">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
           <div class="field"><label>เลขไมล์ตอนออก</label><input name="odoStart" type="number" inputmode="numeric" min="0" placeholder="เลขไมล์"></div>
           <div class="field"><label>เวลาออก</label>${admin ? `<input name="departAt" type="datetime-local" value="${nowL}" max="${nowL}">` : `<label class="check em-late"><input type="checkbox" name="late"> ลืมกดตอนออก (บันทึกย้อนหลัง ไม่เกิน 24 ชม.)</label><input name="departAt" type="datetime-local" value="${nowL}" min="${minL}" max="${nowL}" hidden>`}</div>
           ${admin ? `<div class="field"><label>เวลากลับถึง <span class="hint">(ถ้ากลับแล้ว)</span></label><input name="returnAt" type="datetime-local" max="${nowL}"></div>
@@ -234,11 +236,12 @@
       </form>`,
       onOpen(el) {
         const f = el.querySelector('#emF');
-        const odoOf = () => { const v = (f.querySelector('[name=vehicleId]:checked') || {}).value; const o = v ? lastOdo(v) : null; f.odoStart.placeholder = o != null ? `ล่าสุด ${fmt.num(o)}` : 'เลขไมล์'; if (o != null && !f.odoStart.dataset.touched) f.odoStart.value = o; };
+        const odoOf = () => { const v = f.vehicleId.value; const o = v ? lastOdo(v) : null; f.odoStart.placeholder = o != null ? `ล่าสุด ${fmt.num(o)}` : 'เลขไมล์'; if (o != null && !f.odoStart.dataset.touched) f.odoStart.value = o; };
         f.odoStart.addEventListener('input', () => { f.odoStart.dataset.touched = 1; });
         f.addEventListener('change', e => {
           if (e.target.name === 'vehicleId') odoOf();
           if (e.target.name === 'hosSel') { const o = e.target.value === '_'; f.hosOther.hidden = !o; if (o) f.hosOther.focus(); }
+          if (e.target.name === 'carerSel') { const o = e.target.value === '_'; f.carerOther.hidden = !o; if (o) f.carerOther.focus(); }
           if (e.target.name === 'late') f.departAt.hidden = !e.target.checked;
         });
         f.addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) f.patients.value = Math.max(1, (+f.patients.value || 1) + +b.dataset.step); });
@@ -248,7 +251,9 @@
         const f = el.querySelector('#emF'), g = n => (f.querySelector(`[name=${n}]:checked`) || f.querySelector(`[name=${n}]:not([type=radio])`) || {}).value || '';
         const hs = g('hosSel'), hospital = hs === '_' ? f.hosOther.value.trim() : hs;
         const departAt = admin || (f.late && f.late.checked) ? f.departAt.value : '';
-        const r = await S.createMedical({ vehicleId: g('vehicleId'), hospital, patients: f.patients.value, carer: { name: f.carer.value.trim() }, odoStart: f.odoStart.value, departAt, note: f.note.value,
+        const cs = f.carerSel.value, c = CR[+cs];
+        const carer = cs === '_' ? { name: f.carerOther.value.trim() } : cs.startsWith('n:') ? { name: cs.slice(2) } : cs !== '' && c ? { name: c.name, phone: c.phone, dorm: c.dorm } : { name: '' };
+        const r = await S.createMedical({ vehicleId: g('vehicleId'), hospital, patients: f.patients.value, carer, odoStart: f.odoStart.value, departAt, note: f.note.value,
           ...(admin ? { driverId: f.driverId.value, returnAt: f.returnAt.value, odoEnd: f.odoEnd.value } : {}) });
         try { localStorage.setItem('vb-med-v', r.assignments[0].vehicleId); } catch (e) { /* ไม่จำก็ได้ */ }
         return r;
@@ -275,12 +280,14 @@
         <div class="note-box warn-y">${icon('info')}<div>งานประจำของฝ่ายบริการ · <b>ไม่ต้องขอ/รออนุมัติ</b> · กลับถึงแล้วกด "กลับถึง" ได้เลย ไม่ต้องให้ใครเซ็น</div></div>
         ${admin ? `<div class="field"><label>คนขับ <b class="req">*</b></label><select name="driverId"><option value="">— เลือกคนขับ —</option>${drivers.map(d => `<option value="${d.id}" ${d.id === driverId ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>` : ''}
         <div class="field"><label>รถที่ใช้ <b class="req">*</b></label>
-          <div class="em-veh">${vs.map(v => { const busy = onTrip(v.id); return `<label class="em-v ${busy ? 'is-busy' : ''}"><input type="radio" name="vehicleId" value="${v.id}" ${v.id === defV ? 'checked' : ''} ${busy ? 'disabled' : ''}><span><b>${esc(v.name)}</b><small>${esc(v.plate || '')}</small>${busy ? '<em class="bad">กำลังเดินทาง</em>' : ''}</span></label>`; }).join('')}</div></div>
+          <select name="vehicleId" class="em-sel">${defV ? '' : '<option value="">— เลือกรถ —</option>'}${vs.map(v => { const busy = onTrip(v.id); return `<option value="${v.id}" ${v.id === defV ? 'selected' : ''} ${busy ? 'disabled' : ''}>${esc(v.name)}${v.plate ? ' · ' + esc(v.plate) : ''}${busy ? ' (กำลังเดินทาง)' : ''}</option>`; }).join('')}</select></div>
         <div class="field"><label>ไปที่ร้าน / สถานที่ <b class="req">*</b></label>
-          <div class="em-hos">${[...shops, '_'].map(h => `<label class="em-h"><input type="radio" name="shopSel" value="${esc(h)}" ${h === lastShop ? '' : ''}><span>${h === '_' ? 'อื่น ๆ (พิมพ์เอง)' : esc(h)}</span></label>`).join('')}</div>
+          <select name="shopSel" class="em-sel"><option value="">— เลือกร้าน / สถานที่ —</option>${shops.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join('')}<option value="_">อื่น ๆ (พิมพ์เอง)</option></select>
           <input name="shopOther" class="em-hos-other" placeholder="ชื่อร้าน / สถานที่ *" hidden></div>
+        <div class="field"><label>ฝ่ายที่สั่งซื้อ <span class="hint">(ไม่บังคับ)</span></label>
+          <select name="deptSel" class="em-sel"><option value="">— ไม่ระบุ —</option>${depts.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}<option value="_">อื่น ๆ (พิมพ์เอง)</option></select>
+          <input name="deptOther" class="em-hos-other" placeholder="ชื่อฝ่าย / งาน" hidden></div>
         <div class="grid2">
-          <div class="field"><label>ฝ่ายที่สั่งซื้อ <span class="hint">(ไม่บังคับ)</span></label><input name="dept" list="spDept" autocomplete="off" placeholder="เช่น ฝ่ายบริการ"><datalist id="spDept">${depts.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
           <div class="field"><label>เลขไมล์ตอนออก</label><input name="odoStart" type="number" inputmode="numeric" min="0" placeholder="ไม่บังคับ"></div>
           <div class="field"><label>เวลาออก</label>${admin ? `<input name="departAt" type="datetime-local" value="${nowL}" max="${nowL}">` : `<label class="check em-late"><input type="checkbox" name="late"> ลืมกดตอนออก (บันทึกย้อนหลัง ไม่เกิน 24 ชม.)</label><input name="departAt" type="datetime-local" value="${nowL}" min="${minL}" max="${nowL}" hidden>`}</div>
           <div class="field"><label>หมายเหตุ</label><input name="note" placeholder="เช่น รับพัสดุ / ซื้ออุปกรณ์ทำความสะอาด"></div>
@@ -288,10 +295,11 @@
       </form>`,
       onOpen(el) {
         const f = el.querySelector('#spF');
-        const odoOf = () => { const v = (f.querySelector('[name=vehicleId]:checked') || {}).value; const o = v ? lastOdo(v) : null; if (o != null) f.odoStart.placeholder = `ล่าสุด ${fmt.num(o)}`; };
+        const odoOf = () => { const v = f.vehicleId.value; const o = v ? lastOdo(v) : null; if (o != null) f.odoStart.placeholder = `ล่าสุด ${fmt.num(o)}`; };
         f.addEventListener('change', e => {
           if (e.target.name === 'vehicleId') odoOf();
           if (e.target.name === 'shopSel') { const o = e.target.value === '_'; f.shopOther.hidden = !o; if (o) f.shopOther.focus(); }
+          if (e.target.name === 'deptSel') { const o = e.target.value === '_'; f.deptOther.hidden = !o; if (o) f.deptOther.focus(); }
           if (e.target.name === 'late') f.departAt.hidden = !e.target.checked;
         });
         odoOf();
@@ -300,7 +308,8 @@
         const f = el.querySelector('#spF'), g = n => (f.querySelector(`[name=${n}]:checked`) || f.querySelector(`[name=${n}]:not([type=radio])`) || {}).value || '';
         const ss = g('shopSel'), shop = ss === '_' ? f.shopOther.value.trim() : ss;
         const departAt = admin || (f.late && f.late.checked) ? f.departAt.value : '';
-        const r = await S.createSupply({ vehicleId: g('vehicleId'), shop, dept: f.dept.value, odoStart: f.odoStart.value, departAt, note: f.note.value, ...(admin ? { driverId: f.driverId.value } : {}) });
+        const dept = f.deptSel.value === '_' ? f.deptOther.value.trim() : f.deptSel.value;
+        const r = await S.createSupply({ vehicleId: g('vehicleId'), shop, dept, odoStart: f.odoStart.value, departAt, note: f.note.value, ...(admin ? { driverId: f.driverId.value } : {}) });
         try { localStorage.setItem('vb-sup-v', r.assignments[0].vehicleId); localStorage.setItem('vb-sup-shop', shop); } catch (e) { /* ไม่จำก็ได้ */ }
         return r;
       } }]
@@ -367,7 +376,6 @@
   const fsApply = () => { const k = fsGet(); FS.forEach(c => c && document.documentElement.classList.toggle(c, c === FS[k])); };
   fsApply();
   Pages._fsApply = fsApply;
-  const fsBar = () => `<div class="fs-bar" role="group" aria-label="ขนาดตัวอักษร"><span>ขนาดตัวอักษร</span>${['ก', 'ก+', 'ก++'].map((l, k) => `<button type="button" class="${fsGet() === k ? 'on' : ''}" data-fs="${k}" style="font-size:${1 + k * .18}em">${l}</button>`).join('')}</div>`;
 
   // ตรวจสภาพรถก่อนออกเดินทาง (คนขับต้องติ๊กครบ หรือแจ้งปัญหาที่พบ — แอดมินเห็นในหน้าภาพรวม)
   const CHECKS = ['น้ำมันเพียงพอสำหรับการเดินทาง', 'ลมยางและสภาพยางปกติ', 'ไฟหน้า ไฟเลี้ยว ไฟเบรก ใช้งานได้', 'เบรก พวงมาลัย ไม่มีไฟเตือนบนหน้าปัด', 'น้ำมันเครื่อง น้ำหล่อเย็น ระดับปกติ', 'อุปกรณ์ฉุกเฉินและเอกสารประจำรถครบ', 'ห้องโดยสารสะอาด เข็มขัดนิรภัยใช้งานได้'];
@@ -539,15 +547,12 @@
       ${today.map(j => jobCard(j)).join('') || `<div class="card">${UI.empty('วันนี้ไม่มีงาน', 'checkCircle')}</div>`}`;
   }
 
-  // ───────── หน้าแรกคนขับ (แบบ A): งานถัดไป + ภาพรวม วันนี้/สัปดาห์/เดือน เรียงตามวัน ─────────
-  const RANGES = { day: 'วันนี้', week: 'สัปดาห์', month: 'เดือน' };
   function rangeOf(mode, ref) {
     if (mode === 'day') return [dStart(ref), addD(dStart(ref), 1)];
     if (mode === 'week') { const s = weekOf(ref); return [s, addD(s, 7)]; }
     return [new Date(ref.getFullYear(), ref.getMonth(), 1), new Date(ref.getFullYear(), ref.getMonth() + 1, 1)];
   }
   const inRange = (j, [a, b]) => new Date(j.r.startAt) < b && new Date(j.r.endAt) > a;
-  const shiftRange = (mode, ref, k) => mode === 'day' ? addD(ref, k) : mode === 'week' ? addD(ref, 7 * k) : new Date(ref.getFullYear(), ref.getMonth() + k, 1);
   const relDay = d => { const n = Math.round((dStart(d) - dStart(new Date())) / 864e5); return n === 0 ? 'วันนี้' : n === 1 ? 'พรุ่งนี้' : n === -1 ? 'เมื่อวาน' : ''; };
   const dShort = d => new Date(d).toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' });
   const nDays = r => Math.round((dStart(r.endAt) - dStart(r.startAt)) / 864e5) + 1;
@@ -555,12 +560,6 @@
   const tone = j => j.a.status === 'ontrip' ? 'live' : isDone(j) ? 'done' : 'ok';
   const TONE_C = { live: 'var(--dh-live)', ok: 'var(--dh-ok)', done: 'var(--dh-done)' };
   const jobHref = j => `#/driver/${j.r.id}/${j.i}`;
-  function rangeLabel(mode, ref) {
-    const [a, b] = rangeOf(mode, ref), last = addD(b, -1);
-    if (mode === 'day') return (relDay(a) ? relDay(a) + ' · ' : '') + dShort(a);
-    if (mode === 'week') return `${fmt.dayMonth(a)} – ${fmt.dayMonth(last)}`;
-    return a.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' });
-  }
   // แถวงาน 1 รายการ: ช่องซ้าย = เวลาออก–กลับ (ช่องเดียว) · กลาง = สถานที่ + ไปกี่วัน · ขวา = สถานะ
   function dhRow(j, from) {
     const { r, a } = j, s = new Date(r.startAt), e = new Date(r.endAt), multi = nDays(r) > 1, cont = s < from, t = S.tripType(r);
@@ -572,43 +571,42 @@
       <span class="dh-m"><b>${esc(S.destName(r))}</b><small>${multi ? `${nDays(r)} วัน · ${fmt.dayMonth(s)} – ${fmt.dayMonth(e)}` : 'ไป-กลับวันเดียว'}${kind && t !== 'day' ? ` · ${kind}` : ''}</small><small>${icon(kindIcon((S.vehicle(a.vehicleId) || {}).kind))} ${esc(C.vName(a.vehicleId))}</small>${r.waitMode ? `<small class="wait-tag ${r.waitMode}">${esc(S.WAIT_MODES[r.waitMode])}</small>` : ''}</span>
       <span class="dh-s"><span class="pill tone-${tone(j) === 'live' ? 'live pulse' : tone(j)}">${S.ASSIGN[a.status]}</span>${icon('chevR')}</span></a>`;
   }
-  function overview(jobs, { mode, ref, link }) {
-    const R = rangeOf(mode, ref), list = jobs.filter(j => inRange(j, R));
-    const now = new Date(), today0 = dStart(now);
+  // ───────── หน้าแรกคนขับ (จอเดียว · ผู้สูงอายุใช้ง่าย): งานที่ต้องทำตอนนี้ + ปุ่มคู่ฉุกเฉิน/ซื้อของ + แถวงานวันนี้ ─────────
+  function homeList(d, jobs, adminView, calLink) {
+    const now = new Date(), t0 = dStart(now), t1 = addD(t0, 1);
     const live = jobs.find(j => j.a.status === 'ontrip');
     const next = live || jobs.find(j => j.a.status === 'assigned' && new Date(j.r.endAt) >= now);
-    const late = jobs.filter(j => j.a.status === 'assigned' && new Date(j.r.startAt) < today0);
-    // งานที่กลับแล้วใน 30 วัน แต่ยังไม่มีค่าใช้จ่ายของรถคันนี้ → เตือนให้บันทึกย้อนหลัง (ถ้ามี)
+    const late = jobs.filter(j => j.a.status === 'assigned' && new Date(j.r.startAt) < t0 && j !== next);
     const noExp = jobs.filter(j => isDone(j) && !j.r.supply && !(j.r.expenses || []).some(e => e.vehicleId === j.a.vehicleId) && now - new Date(j.a.returnedAt || j.r.endAt) < 30 * 864e5).slice(-5).reverse();
-    const left = m => jobs.filter(j => inRange(j, rangeOf(m, now)) && !isDone(j)).length;
-    const groups = new Map();
-    list.forEach(j => { const k = fmt.localDate(new Date(j.r.startAt) < R[0] ? R[0] : new Date(j.r.startAt)); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(j); });
-    const atNow = rangeOf(mode, now)[0].getTime() === R[0].getTime();
-    const doneN = list.filter(isDone).length;
-    const nextCard = next ? (() => { const r = next.r, multi = nDays(r) > 1, onTrip = next.a.status === 'ontrip';
-      const startSoon = !onTrip && UI.sameDay(r.startAt, now);
-      return `<div class="dh-next ${onTrip ? 'live' : ''}">
+    const today = jobs.filter(j => j !== next && inRange(j, [t0, t1]));
+    const tmrN = jobs.filter(j => inRange(j, [t1, addD(t1, 1)]) && !isDone(j)).length;
+    const wkN = jobs.filter(j => inRange(j, rangeOf('week', now)) && !isDone(j)).length;
+    const card = next ? (() => {
+      const r = next.r, multi = nDays(r) > 1, onTrip = next.a.status === 'ontrip', soon = !onTrip && UI.sameDay(r.startAt, now);
+      const nav = (onTrip || soon) && C.gmapRoute(r.destinations);
+      return `<div class="dh-next dh-next2 ${onTrip ? 'live' : ''}">
         <a class="dh-next-main" href="${jobHref(next)}"><small>${onTrip ? '● กำลังเดินทางอยู่' : 'งานถัดไป · ' + (relDay(r.startAt) || dShort(r.startAt))}</small><h3>${esc(S.destName(r))}</h3>
-          <div class="dh-chips"><span>${icon('clock')} ${fmt.time(r.startAt).replace(' น.', '')} – ${multi ? dShort(r.endAt) + ' ' : ''}${fmt.time(r.endAt)}</span>${multi ? `<span>${icon('calendar')} ${nDays(r)} วัน</span>` : ''}<span>${icon('van')} ${esc(C.vName(next.a.vehicleId))}</span>${r.waitMode ? `<span>${icon('clock')} ${esc(S.WAIT_MODES[r.waitMode])}</span>` : ''}</div></a>
-        ${onTrip ? `<button class="btn btn-ok" data-go="returned" data-r="${r.id}" data-i="${next.i}">${icon('home')} กลับถึงโรงเรียนแล้ว</button>` : startSoon ? departBtn(r, next.i, 'btn btn-gold') : ''}
-        ${(onTrip || startSoon) && C.gmapRoute(r.destinations) ? `<a class="btn btn-ghost dh-nav" href="${C.gmapRoute(r.destinations)}" target="_blank" rel="noopener">${icon('navigation')} นำทาง Google Maps</a>` : ''}
-      </div>`; })() : '';
-    return `<div class="dh-grid">
-      <div class="dh-side">
-        ${nextCard}
-        ${late.length ? `<div class="dh-late">${icon('alert')}<div><b>ยังไม่ได้กดสถานะ ${late.length} งาน</b><small>เลยวันเดินทางแล้ว — ถ้ายังไม่เกิน 24 ชม. กดเข้าไปกด "ออกเดินทาง / กลับถึง" ได้ · เกิน 24 ชม. ให้แจ้งแอดมินบันทึกแทน</small>${late.map(j => `<a href="${jobHref(j)}">${dShort(j.r.startAt)} · ${esc(S.destName(j.r))}</a>`).join('')}</div></div>` : ''}
-        ${noExp.length ? `<div class="dh-late dh-exp">${icon('fuel')}<div><b>ยังไม่บันทึกค่าใช้จ่าย ${noExp.length} งาน</b><small>ถ้ามีค่าน้ำมัน/ทางด่วน บันทึกย้อนหลังได้ภายใน 30 วัน (ไม่มีค่าใช้จ่ายก็ไม่ต้องทำอะไร)</small>${noExp.map(j => `<button type="button" data-fuel data-r="${j.r.id}" data-v="${j.a.vehicleId}">${dShort(j.r.startAt)} · ${esc(S.destName(j.r))}</button>`).join('')}</div></div>` : ''}
-        <div class="seg dh-seg">${Object.entries(RANGES).map(([k, l]) => { const n = left(k); return `<a href="${link({ r: k, date: '' })}"><button class="${k === mode ? 'on' : ''}" tabindex="-1">${l}<small>${n ? `เหลือ ${n} งาน` : 'ไม่มีงานค้าง'}</small></button></a>`; }).join('')}</div>
-        <div class="dh-nav"><a class="icon-btn" href="${link({ r: mode, date: fmt.localDate(shiftRange(mode, ref, -1)) })}" aria-label="ก่อนหน้า">${icon('chevL')}</a>
-          <div><b>${rangeLabel(mode, ref)}</b><span class="dh-count"><em class="num">${list.length}</em> งาน${doneN ? ` · เสร็จแล้ว ${doneN}` : ''}</span></div>
-          <a class="icon-btn" href="${link({ r: mode, date: fmt.localDate(shiftRange(mode, ref, 1)) })}" aria-label="ถัดไป">${icon('chevR')}</a></div>
-        ${atNow ? '' : `<a class="dh-back" href="${link({ r: mode, date: '' })}">กลับมาช่วงปัจจุบัน</a>`}
-      </div>
-      <div class="dh-list">${[...groups.entries()].map(([k, js]) => { const d = UI.dayOf(k), rel = relDay(d);
-        return `<div class="dh-day"><h4 class="${rel === 'วันนี้' ? 'today' : ''}">${rel || d.toLocaleDateString('th-TH', { weekday: 'long' })} <small>${dShort(d)}</small></h4>${js.map(j => dhRow(j, R[0])).join('')}</div>`; }).join('')
-        || `<div class="card dh-empty">${UI.empty(mode === 'day' ? 'วันนี้ไม่มีงาน' : 'ช่วงนี้ไม่มีงาน', 'checkCircle')}</div>`}</div>
+          <p class="dh-line">${fmt.time(r.startAt).replace(' น.', '')} – ${multi ? dShort(r.endAt) + ' ' : ''}${fmt.time(r.endAt)} · ${esc(C.vName(next.a.vehicleId))}</p></a>
+        ${onTrip ? `<button class="btn btn-ok" data-go="returned" data-r="${r.id}" data-i="${next.i}">${icon('home')} กลับถึงโรงเรียนแล้ว</button>` : soon ? departBtn(r, next.i, 'btn btn-gold') : ''}
+        <div class="dh-sub">${nav ? `<a href="${nav}" target="_blank" rel="noopener">${icon('navigation')} นำทาง</a>` : ''}<a href="${jobHref(next)}">${icon('info')} รายละเอียด</a></div>
+      </div>`; })()
+      : `<div class="dh-free">${icon('checkCircle')}<b>ตอนนี้ไม่มีงานที่ต้องออก</b></div>`;
+    const go = gbDrvOf(d) ? '' : `<div class="go-pair"><button type="button" class="em-go" data-emgo ${adminView ? `data-drv="${d.id}"` : ''}>${icon('alert')}<span><b>ออกงานฉุกเฉิน</b>${adminView ? '<small>บันทึกแทน</small>' : ''}</span></button>
+      ${d.standby ? '' : `<button type="button" class="em-go sp-go" data-spgo ${adminView ? `data-drv="${d.id}"` : ''}>${icon('package')}<span><b>ออกซื้อ / รับของ</b>${adminView ? '<small>บันทึกแทน</small>' : ''}</span></button>`}</div>`;
+    const duty = Pages._todayDuty && Pages._todayDuty(d.id);
+    return `<div class="dh-home">
+      ${card}
+      ${go}
+      ${duty ? `<div class="dh-duty">${icon('clock')} ${duty}</div>` : ''}
+      ${late.length ? `<div class="dh-late">${icon('alert')}<div><b>ยังไม่ได้กดสถานะ ${late.length} งาน</b>${late.map(j => `<a href="${jobHref(j)}">${dShort(j.r.startAt)} · ${esc(S.destName(j.r))}</a>`).join('')}</div></div>` : ''}
+      ${noExp.length ? `<div class="dh-late dh-exp">${icon('fuel')}<div><b>ยังไม่บันทึกค่าใช้จ่าย ${noExp.length} งาน</b><small>ไม่มีค่าใช้จ่ายก็ไม่ต้องทำอะไร</small>${noExp.map(j => `<button type="button" data-fuel data-r="${j.r.id}" data-v="${j.a.vehicleId}">${dShort(j.r.startAt)} · ${esc(S.destName(j.r))}</button>`).join('')}</div></div>` : ''}
+      ${today.length ? `<div class="dh-today"><h4>งานอื่นวันนี้ <small>${today.length} งาน</small></h4>${today.map(j => dhRow(j, t0)).join('')}</div>` : ''}
+      <a class="dh-more" href="${calLink}"><span>${tmrN ? `พรุ่งนี้ ${tmrN} งาน · ` : 'พรุ่งนี้ไม่มีงาน · '}สัปดาห์นี้ ${wkN} งาน</span><b>ดูทั้งหมด ${icon('chevR')}</b></a>
     </div>`;
   }
+  const gbDrvOf = d => (S.garbageVehicle() || {}).driverId === d.id;
+  // ขนาดตัวอักษรแบบย่อ (มุมขวาบน)
+  const fsMini = () => `<div class="fs-bar fs-mini" role="group" aria-label="ขนาดตัวอักษร">${['ก', 'ก+', 'ก++'].map((l, k) => `<button type="button" class="${fsGet() === k ? 'on' : ''}" data-fs="${k}" aria-label="ตัวอักษรขนาด ${l}">${l}</button>`).join('')}</div>`;
 
   Pages.driverHome = ({ query }) => {
     const me = S.me;
@@ -617,31 +615,24 @@
     if (adminView) d = S.driver(query.d) || S.db.drivers[0];
     if (!d) return { html: `<div class="drv">${UI.empty('บัญชีนี้ยังไม่ได้ผูกกับรายชื่อพนักงานขับรถ กรุณาติดต่อแอดมิน', 'user')}</div>`, layout: 'driver' };
     const jobs = myJobs(d.id);
-    const mode = RANGES[query.r] ? query.r : 'day';   // เข้ามาครั้งแรก = ดูงานวันนี้
-    const ref = query.date ? UI.dayOf(query.date) : new Date();
-    const linkL = o => { const p = { ...(adminView ? { d: d.id } : {}), r: mode, ...o }; Object.keys(p).forEach(k => { if (!p[k]) delete p[k]; }); return '#/driver?' + new URLSearchParams(p); };
-    const gbDrv = (S.garbageVehicle() || {}).driverId === d.id;   // คนขับรถขนขยะ: ไม่มีแท็บค่าล่วงเวลา
+    const gbDrv = gbDrvOf(d);   // คนขับรถขนขยะ: ไม่มีแท็บค่าล่วงเวลา
     const tab = ['cal', ...(gbDrv ? [] : ['ot'])].includes(query.tab) ? query.tab : 'list';
     const view = query.view === 'month' ? 'month' : 'week';   // ค่าเริ่มต้น = สัปดาห์ (ไม่มีมุมมองวันนี้แล้ว)
     const sel = UI.dayOf(query.date);
     const link = o => '#/driver?' + new URLSearchParams({ ...(adminView ? { d: d.id } : {}), tab: 'cal', view, date: fmt.localDate(sel), ...o });
-    const tabs = `<div class="seg" style="margin-top:16px;display:flex"><a href="#/driver${adminView ? `?d=${d.id}` : ''}" style="flex:1"><button class="${tab === 'list' ? 'on' : ''}" tabindex="-1" style="width:100%">${icon('list')} งานของฉัน</button></a><a href="${link({})}" style="flex:1"><button class="${tab === 'cal' ? 'on' : ''}" tabindex="-1" style="width:100%">${icon('calendar')} ปฏิทินงาน</button></a>${gbDrv ? '' : `<a href="#/driver?${new URLSearchParams({ ...(adminView ? { d: d.id } : {}), tab: 'ot' })}" style="flex:1"><button class="${tab === 'ot' ? 'on' : ''}" tabindex="-1" style="width:100%">${icon('coins')} ค่าล่วงเวลา</button></a>`}</div>`;
+    const tabs = `<div class="seg dh-tabs" style="display:flex"><a href="#/driver${adminView ? `?d=${d.id}` : ''}" style="flex:1"><button class="${tab === 'list' ? 'on' : ''}" tabindex="-1" style="width:100%">${icon('list')} งานของฉัน</button></a><a href="${link({})}" style="flex:1"><button class="${tab === 'cal' ? 'on' : ''}" tabindex="-1" style="width:100%">${icon('calendar')} ปฏิทินงาน</button></a>${gbDrv ? '' : `<a href="#/driver?${new URLSearchParams({ ...(adminView ? { d: d.id } : {}), tab: 'ot' })}" style="flex:1"><button class="${tab === 'ot' ? 'on' : ''}" tabindex="-1" style="width:100%">${icon('coins')} ค่าล่วงเวลา</button></a>`}</div>`;
     return {
       layout: 'driver',
-      html: `<div class="drv ${tab === 'list' ? 'drv-wide' : ''}">
+      html: `<div class="drv">
         ${adminView ? `<a class="btn btn-ghost btn-sm back-admin" href="#/admin">${icon('arrowL')} กลับระบบหลังบ้าน</a>
           <div class="note-box navy adm-pick" style="margin-bottom:14px">${icon('shield')}<div><span class="nw">มุมมองแอดมิน — เลือกคนขับ</span><div class="adm-pick-row"><select class="input" onchange="location.hash='#/driver?${tab === 'cal' ? 'tab=cal&' : ''}d='+this.value">${S.db.drivers.map(x => `<option value="${x.id}" ${x.id === d.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select><a class="link nw" href="#/admin/roster">ตารางเวรรวมทุกคน</a></div></div></div>` : ''}
-        <div class="drv-hello">${d.photo ? `<span class="avatar lg gold ph">${UI.img(d.photo, d.name)}</span>` : UI.avatar(d.name, 'lg gold')}<div><small>สวัสดีครับ</small><h2>${esc(d.name)}</h2><small>${fmt.dateLong(new Date())}</small></div></div>
-        ${fsBar()}
+        <div class="dh-top">${d.photo ? `<span class="avatar gold ph">${UI.img(d.photo, d.name)}</span>` : UI.avatar(d.name, 'gold')}<div><b>สวัสดี ${esc(C.firstName(d.name))}</b><small>${dShort(new Date())}</small></div>${fsMini()}</div>
         ${(() => { const vids = S.db.vehicles.filter(v => v.driverId === d.id).map(v => v.id);
           const xs = [...S.renewItems(30, { vehicleIds: vids, driverIds: [] }), ...S.renewItems(60, { vehicleIds: [], driverIds: [d.id] })];
           return xs.map(x => `<div class="rn-drv rn-${x.days <= 7 ? 'red' : x.days <= 30 ? 'amb' : 'blu'}"><b>${x.kind === 'lic' ? 'ใบขับขี่ของคุณ' : esc(x.who) + ' · ' + x.label}${x.days < 0 ? ` หมดอายุแล้ว ${-x.days} วัน` : ` หมดอายุอีก ${x.days} วัน`}</b><small>ครบ ${fmt.date(x.exp)} · ${x.kind === 'lic' ? 'ต่อแล้วส่งรูปใบใหม่ให้แอดมิน' : 'แอดมินได้รับแจ้งแล้ว ไม่ต้องทำอะไร'}</small></div>`).join(''); })()}
         ${garbagePanel(d, adminView)}
-        ${(S.garbageVehicle() || {}).driverId === d.id ? '' : `<div class="go-btns"><button type="button" class="em-go" data-emgo ${adminView ? `data-drv="${d.id}"` : ''}>${icon('alert')}<span><b>ออกงานฉุกเฉิน</b><small>${adminView ? `แอดมินบันทึกแทน ${esc(d.name)} — นำส่งผู้ป่วย` : 'นำส่งผู้ป่วย — ไม่ต้องรอคำขอ/อนุมัติ'}</small></span>${icon('chevR')}</button>
-        ${d.standby ? '' : `<button type="button" class="em-go sp-go" data-spgo ${adminView ? `data-drv="${d.id}"` : ''}>${icon('package')}<span><b>ออกซื้อ / รับของ</b><small>${adminView ? `แอดมินบันทึกแทน ${esc(d.name)}` : 'งานประจำฝ่ายบริการ — ไม่ต้องรอคำขอ/อนุมัติ'}</small></span>${icon('chevR')}</button>`}</div>`}
-        ${gbDrv ? '' : (() => { const t = Pages._todayDuty && Pages._todayDuty(d.id); return t ? `<div class="note-box navy duty-today">${icon('clock')}<div><b>${t}</b></div></div>` : ''; })()}
         ${gbDrv ? garbageHistory() : `${tabs}
-        ${tab === 'ot' ? Pages._otDriver(d, query, adminView) : tab === 'cal' ? driverCalendar(jobs, { view, sel, link }) : overview(jobs, { mode, ref, link: linkL })}`}
+        ${tab === 'ot' ? Pages._otDriver(d, query, adminView) : tab === 'cal' ? driverCalendar(jobs, { view, sel, link }) : homeList(d, jobs, adminView, link({ view: 'week', date: fmt.localDate(new Date()) }))}`}
       </div>`,
       patch: true,
       mount: bindJobs
