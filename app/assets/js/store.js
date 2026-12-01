@@ -1439,7 +1439,7 @@ const Store = (() => {
         const cur = request(id);
         if (status === 'ontrip' && cur && new Date(when).getTime() < new Date(cur.startAt).getTime() - 180 * 6e4) throw new Error('ยังไม่ถึงเวลาออกเดินทาง (กดได้ก่อนเวลาออก 3 ชั่วโมงที)');
         if (lateMin > 24 * 60) throw new Error('บันทึกย้อนหลังได้ไม่เกิน 24 ชั่วโมง — ให้แอดมินบันทึกแทน');
-        if (lateMin > 15 && !late) throw new Error('เวลาที่ใส่ย้อนหลังเกิน 15 นาที — กรุณาระบุเหตุผล (เช่น ไม่มีอินเทอร์เน็ต / ลืมกด)');
+        if (lateMin > 15 && !late) late = 'ลืมกด (ระบบระบุให้)';   // ไม่ต้องให้คนขับพิมพ์เหตุผล
         if (status === 'ontrip' && cur && Date.now() > new Date(cur.startAt).getTime() + 24 * 36e5) throw new Error('เลยกำหนดออกเดินทางเกิน 24 ชั่วโมง — ให้แอดมินบันทึกแทน');
         if (new Date(when).getTime() > Date.now() + 5 * 6e4) throw new Error('เวลาที่บันทึกต้องไม่เกินเวลาปัจจุบัน');
       }
@@ -1459,7 +1459,10 @@ const Store = (() => {
         }
         else if (status === 'returned') {
           // ต้องกด "ออกเดินทาง" ก่อนเสมอ (ยกเว้นแอดมินบันทึกแทนพร้อมเหตุผล)
-          if (a.status !== 'ontrip' && !ov) throw new Error(a.status === 'returned' ? 'บันทึกกลับถึงแล้ว' : 'ต้องกด "ออกเดินทาง" ก่อน จึงจะกด "กลับถึงแล้ว" ได้');
+          // ลืมกดออกเดินทาง: ถึงเวลาออกตามกำหนดแล้ว กด "กลับถึง" ได้เลย (ใช้เวลาออกตามกำหนด)
+          const forgot = a.status === 'assigned' && !ov && Date.now() >= new Date(r.startAt).getTime();
+          if (a.status !== 'ontrip' && !ov && !forgot) throw new Error(a.status === 'returned' ? 'บันทึกกลับถึงแล้ว' : 'ยังไม่ถึงเวลาออกเดินทาง');
+          if (forgot) late = (late ? late + ' · ' : '') + 'ลืมกดออกเดินทาง (ใช้เวลาออกตามกำหนด)';
           if (a.departedAt && new Date(when).getTime() < new Date(a.departedAt).getTime() - 6e4) throw new Error('เวลากลับถึงต้องหลังเวลาออกเดินทาง (' + new Date(a.departedAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.)');
           if (odo != null && odo !== '' && a.odoStart != null && +odo < +a.odoStart) throw new Error('เลขไมล์ตอนกลับต้องมากกว่าตอนออก');
           if (paxSign) a.paxSign = paxSign.has ? { has: true, name: String(paxSign.name || '').trim(), img: String(paxSign.img || ''), at: paxSign.at || nowISO() } : { has: false, at: paxSign.at || nowISO(), ...(paxSign.drop ? { drop: true, place: String(paxSign.place || '').trim() } : {}) };

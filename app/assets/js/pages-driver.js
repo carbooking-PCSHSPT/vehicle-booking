@@ -386,7 +386,8 @@
     const a = r.assignments[idx], v = S.vehicle(a.vehicleId) || {};
     const admin = S.isAdmin(S.me) && !!override, dep = status === 'ontrip';
     if (dep && !override && !departState(r).ok) return UI.toast(departState(r).late ? departState(r).msg : `ยังไม่ถึงเวลา — ${departState(r).msg} (กดได้ก่อนเวลาออก 3 ชั่วโมง)`, 'error');
-    if (!dep && a.status !== 'ontrip' && !override) return UI.toast(a.status === 'returned' ? 'บันทึกกลับถึงแล้ว' : 'ต้องกด "ออกเดินทาง" ก่อน จึงจะกด "กลับถึงแล้ว" ได้', 'error');
+    const forgot = !dep && a.status === 'assigned' && Date.now() >= new Date(r.startAt).getTime();   // ลืมกดออกเดินทาง → กดกลับถึงได้เลย
+    if (!dep && a.status !== 'ontrip' && !override && !forgot) return UI.toast(a.status === 'returned' ? 'บันทึกกลับถึงแล้ว' : 'ยังไม่ถึงเวลาออกเดินทาง', 'error');
     const med = !!r.medical, noSign = !!(r.supply || r.garbage);
     const early = !dep && !S.selfTrip(r) && earlyReturn(r);
     const def = dep ? (a.odoStart ?? lastOdo(a.vehicleId) ?? '') : (a.odoEnd ?? '');
@@ -396,10 +397,11 @@
         <div class="note-box navy">${icon(kindIcon(v.kind))}<div><b>${esc(v.name)} · ${esc(v.plate)}</b><br>${esc(S.destName(r))} · ${fmt.range(r.startAt, r.endAt)}</div></div>
         ${dep && S.docWarn(v.id) ? `<div class="note-box red">${icon('alert')}<div><b>เอกสารรถคันนี้หมดอายุ:</b> ${esc(S.docWarn(v.id))}<br>ยังออกได้ · ระบบแจ้งแอดมินอัตโนมัติ</div></div>` : ''}
         ${dep ? `<div class="chk-box"><div class="chk-head"><b>${icon('shield')} ตรวจสภาพรถก่อนออกเดินทาง</b>${admin ? '<span class="hint">แอดมินบันทึกแทน — ข้ามได้</span>' : '<span class="hint">ติ๊กให้ครบทุกข้อ</span>'}</div>
+          <button type="button" class="btn btn-ok chk-all" id="chkAll">${icon('checkCircle')} ตรวจแล้ว ปกติทุกข้อ</button>
           ${CHECKS.map((c, k) => `<label class="chk-item"><input type="checkbox" data-chk="${k}"><span>${c}</span></label>`).join('')}
-          <div class="field" style="margin-top:8px"><label>พบปัญหา / ข้อสังเกต <span class="hint">(ถ้ามีข้อที่ไม่ผ่าน ต้องระบุ — แจ้งแอดมินอัตโนมัติ)</span></label><input id="chkNote" placeholder="เช่น ไฟเลี้ยวขวาไม่ติด"></div></div>` : ''}
-        ${early ? `<div class="note-box warn-y">${icon('alert')}<div><b>กลับก่อนเวลาที่ขอ</b> (กำหนดกลับ ${fmt.when(r.endAt)}) — ระบุเหตุผล เช่น ภารกิจเสร็จเร็ว</div></div>
-          <div class="field"><label>เหตุผลที่กลับก่อนเวลา <b class="req">*</b></label><input id="earlyNote" placeholder="เช่น ส่งเอกสารเสร็จเร็วกว่ากำหนด"></div>` : ''}
+          <div class="field" style="margin-top:8px"><label>พบปัญหา <span class="hint">(ถ้ามี — แจ้งแอดมินอัตโนมัติ)</span></label><input id="chkNote" placeholder="เช่น ไฟเลี้ยวขวาไม่ติด"></div></div>` : ''}
+        ${forgot ? `<div class="note-box warn-y">${icon('clock')}<div><b>ยังไม่ได้กดออกเดินทาง</b> — ระบบบันทึกให้ว่า <b>ลืมกดออก</b> ใช้เวลาออกตามกำหนด ${fmt.time(r.startAt)}</div></div>` : ''}
+        ${early ? `<div class="note-box">${icon('info')}<div>กลับก่อนกำหนด (${fmt.when(r.endAt)}) — ระบบบันทึกให้ว่า <b>เสร็จภารกิจก่อนเวลา</b></div></div>` : ''}
         ${!dep && !noSign ? `<div class="ps-box"><div class="chk-head"><b>${icon('edit')} ${med ? 'ผู้ดูแลที่ไปด้วย (ครู/พยาบาล) ลงชื่อ' : 'ครูผู้ร่วมเดินทางลงชื่อ'}</b><span class="hint">ยืนยันเวลากลับถึง</span></div>
           ${(() => { const drop0 = !med && S.tripType(r) === 'oneway' && r.onewayDir === 'drop';   // คำขอแบบไปส่งอย่างเดียว → เลือก "ไปส่ง" ให้เลย
             return `<div class="ps-opt" ${med ? 'hidden' : ''}><label><input type="radio" name="psHas" value="1" ${med ? 'checked' : ''}> ครูกลับมาด้วย (เซ็นชื่อ)</label><label><input type="radio" name="psHas" value="drop" ${drop0 ? 'checked' : ''}> ไปส่ง ครูไม่ได้กลับด้วย</label><label><input type="radio" name="psHas" value="0"> ไม่มีครูไปด้วย</label></div>
@@ -408,13 +410,11 @@
             <div class="sig-pad sig-big"><canvas id="psPad" aria-label="ช่องเซ็นชื่อครู"></canvas><span class="sig-base">ครูลงชื่อบนเส้นนี้</span><span class="sig-x">✕</span><img id="psImg" alt="ลายเซ็นครู" hidden></div>
             <div class="ps-btns"><button type="button" class="btn btn-primary" id="psFull">${icon('maximize')} เซ็นเต็มจอ</button><button type="button" class="btn btn-ghost" id="psClear">${icon('trash')} ล้าง</button></div><span class="hint">ส่งมือถือให้ครูเซ็นในกรอบ หรือกด "เซ็นเต็มจอ" ให้เซ็นได้ง่ายขึ้น</span></div></div>` : ''}        <div class="field"><label>เลขไมล์${dep ? 'ตอนออก' : 'ตอนกลับ'} (กม.)</label><input id="odoIn" type="number" inputmode="numeric" min="0" value="${def}" placeholder="ไม่บังคับ — กรอกภายหลังได้"></div>
         ${!dep && a.odoStart != null ? `<p class="hint">เลขไมล์ตอนออก ${fmt.num(a.odoStart)} กม.</p>` : ''}
-        <div class="field"><label>เวลา${dep ? 'ออก' : 'กลับถึง'} <span class="hint">ลืมกด/ไม่มีเน็ต แก้เป็นเวลาจริงได้ ย้อนหลังไม่เกิน 24 ชม.</span></label><input id="atIn" type="datetime-local" value="${fmt.local(new Date())}" min="${fmt.local(new Date(Date.now() - 24 * 36e5))}" max="${fmt.local(new Date(Date.now() + 5 * 6e4))}"></div>
-        <div class="field" id="lateWrap" hidden><label>เหตุผลที่บันทึกย้อนหลัง <b class="req">*</b></label><input id="lateNote" list="lateList" placeholder="เช่น ไม่มีอินเทอร์เน็ต / ลืมกด"><datalist id="lateList"><option value="ไม่มีอินเทอร์เน็ต"><option value="ลืมกด"><option value="มือถือแบตหมด"></datalist></div>
+        <details class="at-more"><summary>${icon('clock')} ลืมกด / ไม่มีเน็ต? แก้เป็นเวลาจริง</summary><div class="field"><label>เวลา${dep ? 'ออก' : 'กลับถึง'} <span class="hint">ย้อนหลังได้ไม่เกิน 24 ชม. · ระบบบันทึกว่า "ลืมกด" ให้เอง</span></label><input id="atIn" type="datetime-local" value="${fmt.local(new Date())}" min="${fmt.local(new Date(Date.now() - 24 * 36e5))}" max="${fmt.local(new Date(Date.now() + 5 * 6e4))}"></div></details>
       </div>`,
       onOpen(el) {
-        const at = el.querySelector('#atIn'), lw = el.querySelector('#lateWrap');
-        const syncLate = () => { lw.hidden = !(at.value && Date.now() - new Date(at.value).getTime() > 15 * 6e4); };
-        at.addEventListener('input', syncLate); at.addEventListener('change', syncLate);
+        // ตรวจรถ: ปุ่มเดียวติ๊กครบทุกข้อ
+        const ca = el.querySelector('#chkAll'); if (ca) ca.addEventListener('click', () => { el.querySelectorAll('[data-chk]').forEach(x => { x.checked = true; }); ca.classList.add('done'); ca.innerHTML = `${icon('check')} ตรวจครบแล้ว · กดออกเดินทางด้านล่าง`; });
         if (dep || noSign) return;
         let pad = null; const wrap = el.querySelector('#psWrap');
         const img = el.querySelector('#psImg'), cv = el.querySelector('#psPad');
@@ -456,7 +456,7 @@
           if (miss.length && !cn && !admin) { UI.toast(`ยังไม่ได้ติ๊ก ${miss.length} ข้อ — ติ๊กให้ครบ หรือระบุปัญหาที่พบ`, 'error'); return false; }
           check = { ok: !miss.length && !cn, miss, note: cn, skipped: admin && miss.length === CHECKS.length && !cn };
         }
-        if (early) { note = el.querySelector('#earlyNote').value.trim(); if (!note && !admin) { UI.toast('กรุณาระบุเหตุผลที่กลับก่อนเวลา', 'error'); return false; } }
+        if (early) note = 'เสร็จภารกิจก่อนเวลา';   // ระบบระบุให้ ไม่ต้องพิมพ์
         let paxSign = null;
         if (!dep && !noSign) {
           const has = (el.querySelector('[name=psHas]:checked') || {}).value;
@@ -469,8 +469,7 @@
           } else if (has === 'drop') paxSign = { has: false, drop: true, place: el.querySelector('#dropPlace').value.trim(), at: new Date().toISOString() };
           else if (has === '0') paxSign = { has: false, at: new Date().toISOString() };
         }
-        const late = el.querySelector('#lateWrap').hidden ? '' : el.querySelector('#lateNote').value.trim();
-        if (!el.querySelector('#lateWrap').hidden && !late && !admin) { UI.toast('กรุณาระบุเหตุผลที่บันทึกย้อนหลัง', 'error'); el.querySelector('#lateNote').focus(); return false; }
+        const late = '';   // ใส่เวลาย้อนหลังเกิน 15 นาที → ระบบบันทึกว่า "ลืมกด" ให้เอง
         await S.tripStatus(r.id, idx, status, { odo: el.querySelector('#odoIn').value, at: el.querySelector('#atIn').value, check, note, override, paxSign, late });
         return true;
       } }]
@@ -516,6 +515,7 @@
       </div>
       <div class="job-acts">
         ${a.status === 'assigned' ? departBtn(r, i) : ''}
+        ${a.status === 'assigned' && Date.now() >= new Date(r.startAt).getTime() ? `<button class="btn btn-ghost full" data-go="returned" data-r="${r.id}" data-i="${i}">${icon('home')} ลืมกดออก · กลับถึงโรงเรียนแล้ว</button>` : ''}
         ${a.check && !a.check.ok && !a.check.skipped ? `<div class="note-box warn-y full">${icon('alert')}<div><b>แจ้งปัญหาก่อนออกเดินทาง:</b> ${esc([...(a.check.miss || []), a.check.note].filter(Boolean).join(' · '))}</div></div>` : ''}
         ${a.status === 'ontrip' ? `<button class="btn btn-ok full" data-go="returned" data-r="${r.id}" data-i="${i}">${icon('home')} กลับถึงโรงเรียนแล้ว</button>` : ''}
         ${a.status !== 'assigned' ? `<button class="btn btn-gold" data-fuel data-r="${r.id}" data-v="${a.vehicleId}">${icon('fuel')} ${mine.length ? `ค่าใช้จ่าย (${mine.length} รายการ) · ดู/เพิ่ม` : 'บันทึกค่าใช้จ่าย'}</button><button class="btn btn-ghost" data-odo data-r="${r.id}" data-i="${i}">${icon('gauge')} แก้เลขไมล์</button>` : ''}
@@ -634,6 +634,7 @@
         <a class="dh-next-main" href="${jobHref(next)}" data-pop="${r.id}" data-i="${next.i}"><small>${onTrip ? '● กำลังเดินทางอยู่' : 'งานถัดไป · ' + (relDay(r.startAt) || dShort(r.startAt))}</small><h3>${esc(S.destName(r))}</h3>
           <p class="dh-line">${fmt.time(r.startAt).replace(' น.', '')} – ${multi ? dShort(r.endAt) + ' ' : ''}${fmt.time(r.endAt)} · ${esc(C.vName(next.a.vehicleId))}</p>${brief ? `<p class="dh-brief">${brief}</p>` : ''}</a>
         ${onTrip ? `<button class="btn btn-ok" data-go="returned" data-r="${r.id}" data-i="${next.i}">${icon('home')} กลับถึงโรงเรียนแล้ว</button>` : departBtn(r, next.i, 'btn btn-gold')}
+        ${!onTrip && now >= new Date(r.startAt) ? `<button class="btn btn-ghost dh-forgot" data-go="returned" data-r="${r.id}" data-i="${next.i}">${icon('home')} ลืมกดออก · กลับถึงโรงเรียนแล้ว</button>` : ''}
         <div class="dh-sub">${ph ? `<a href="tel:${esc(String(ph).replace(/[^0-9+]/g, ''))}">${icon('phone')} โทร</a>` : ''}${nav ? `<a href="${nav}" target="_blank" rel="noopener">${icon('navigation')} นำทาง</a>` : ''}<a href="${jobHref(next)}" data-pop="${r.id}" data-i="${next.i}">${icon('info')} รายละเอียด</a></div>
       </div>`; })()
       : `<div class="dh-free">${icon('checkCircle')}<b>ตอนนี้ไม่มีงานที่ต้องออก</b></div>`;

@@ -2595,3 +2595,12 @@ html.fs-2 { font-size: 131.25%; }
 .sf-acts .btn { min-height: 52px; font-size: 1.02rem; }
 /* ตัวเลือกมุมมองหน้าจอ: แสดงเฉพาะแอดมิน (ผู้ใช้ทั่วไปใช้อัตโนมัติ) */
 html:not(.vm-adm) .vm-pick, html:not(.vm-adm) .vm-sep { display: none !important; }
+/* คนขับ: กรอกน้อยที่สุด */
+.chk-all { width: 100%; min-width: 0; min-height: 50px; margin: 4px 0 6px; font-size: 1.02rem; white-space: normal; }
+.chk-all.done { background: #e6f6ee; color: #0f6b3c; box-shadow: none; }
+.at-more { border-radius: 14px; border: 1px dashed var(--line); padding: 10px 12px; background: #fbfaf6; }
+.at-more summary { cursor: pointer; display: flex; align-items: center; gap: 6px; color: var(--muted); font: 500 .92rem var(--font-display); list-style: none; }
+.at-more summary::-webkit-details-marker { display: none; }
+.at-more summary .i { width: 16px; height: 16px; }
+.at-more[open] summary { margin-bottom: 8px; color: var(--navy); }
+.dh-next2 > .dh-forgot { background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.4); box-shadow: none; }
