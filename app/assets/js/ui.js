@@ -272,7 +272,7 @@ const UI = (() => {
 
   // ── ช่องเซ็นชื่อ (วาดด้วยนิ้ว/ปากกา/เมาส์ เท่านั้น) ──
   // คืน { clear, isEmpty, check() → ข้อความผิดพลาด|'' , toPNG() → dataURL ที่ตัดขอบแล้ว (พื้นโปร่งใส หมึกสีน้ำเงินเข้ม) }
-  function signaturePad(canvas, { ink = '#14215e', onChange } = {}) {
+  function signaturePad(canvas, { ink = '#14215e', onChange, thick = 1 } = {}) {   // thick = ความหนาเส้นบนจอ (1 = ปกติ)
     const ctx = canvas.getContext('2d');
     let strokes = [], cur = null;
     const fit = () => {
@@ -283,7 +283,7 @@ const UI = (() => {
     };
     const pt = e => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, p: e.pressure || .5 }; };
     const drawStroke = s => {
-      const W = canvas.width, Hh = canvas.height, lw = Math.max(2, W / 260);
+      const W = canvas.width, Hh = canvas.height, lw = Math.max(2, W / 260) * thick;
       ctx.strokeStyle = ink; ctx.fillStyle = ink; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = lw;
       if (s.length === 1) { ctx.beginPath(); ctx.arc(s[0].x * W, s[0].y * Hh, lw / 2, 0, 7); ctx.fill(); return; }
       ctx.beginPath(); ctx.moveTo(s[0].x * W, s[0].y * Hh);

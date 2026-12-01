@@ -401,10 +401,12 @@
         ${early ? `<div class="note-box warn-y">${icon('alert')}<div><b>กลับก่อนเวลาที่ขอ</b> (กำหนดกลับ ${fmt.when(r.endAt)}) — ระบุเหตุผล เช่น ภารกิจเสร็จเร็ว</div></div>
           <div class="field"><label>เหตุผลที่กลับก่อนเวลา <b class="req">*</b></label><input id="earlyNote" placeholder="เช่น ส่งเอกสารเสร็จเร็วกว่ากำหนด"></div>` : ''}
         ${!dep && !noSign ? `<div class="ps-box"><div class="chk-head"><b>${icon('edit')} ${med ? 'ผู้ดูแลที่ไปด้วย (ครู/พยาบาล) ลงชื่อ' : 'ครูผู้ร่วมเดินทางลงชื่อ'}</b><span class="hint">ยืนยันเวลากลับถึง</span></div>
-          <div class="ps-opt" ${med ? 'hidden' : ''}><label><input type="radio" name="psHas" value="1" ${med ? 'checked' : ''}> มีครูไปด้วย</label><label><input type="radio" name="psHas" value="0"> ไม่มีครูไปด้วย</label></div>
+          ${(() => { const drop0 = !med && S.tripType(r) === 'oneway' && r.onewayDir === 'drop';   // คำขอแบบไปส่งอย่างเดียว → เลือก "ไปส่ง" ให้เลย
+            return `<div class="ps-opt" ${med ? 'hidden' : ''}><label><input type="radio" name="psHas" value="1" ${med ? 'checked' : ''}> ครูกลับมาด้วย (เซ็นชื่อ)</label><label><input type="radio" name="psHas" value="drop" ${drop0 ? 'checked' : ''}> ไปส่ง ครูไม่ได้กลับด้วย</label><label><input type="radio" name="psHas" value="0"> ไม่มีครูไปด้วย</label></div>
+          <div class="field" id="dropWrap" ${drop0 ? '' : 'hidden'}><label>ส่งครูที่ <span class="hint">(ไม่บังคับ)</span></label><input id="dropPlace" value="${esc(S.destName(r))}" placeholder="เช่น โรงแรม / สนามสอบ"></div>`; })()}
           <div id="psWrap" ${med ? '' : 'hidden'}><div class="field"><label>${med ? 'ชื่อผู้ดูแล' : 'ชื่อครูที่ลงชื่อ'} <b class="req">*</b></label><input id="psName" list="psList" value="${esc(med ? ((r.medical.carer || {}).name || '') : r.requester.name)}" autocomplete="off"><datalist id="psList">${[r.requester.name, ...String(r.passengerNames || '').split(/[,\n،]+/)].map(x => x.trim()).filter(x => x && !/^[-–.\s]+$/.test(x)).map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
-            <div class="sig-pad"><canvas id="psPad" aria-label="ช่องเซ็นชื่อครู"></canvas><span class="sig-base">ครูลงชื่อบนเส้นนี้</span><span class="sig-x">✕</span></div>
-            <div class="row between" style="margin-top:6px"><span class="hint">ส่งมือถือให้ครูเซ็น</span><button type="button" class="btn btn-ghost btn-sm" id="psClear">${icon('trash')} ล้าง</button></div></div></div>` : ''}        <div class="field"><label>เลขไมล์${dep ? 'ตอนออก' : 'ตอนกลับ'} (กม.)</label><input id="odoIn" type="number" inputmode="numeric" min="0" value="${def}" placeholder="ไม่บังคับ — กรอกภายหลังได้"></div>
+            <div class="sig-pad sig-big"><canvas id="psPad" aria-label="ช่องเซ็นชื่อครู"></canvas><span class="sig-base">ครูลงชื่อบนเส้นนี้</span><span class="sig-x">✕</span><img id="psImg" alt="ลายเซ็นครู" hidden></div>
+            <div class="ps-btns"><button type="button" class="btn btn-primary" id="psFull">${icon('maximize')} เซ็นเต็มจอ</button><button type="button" class="btn btn-ghost" id="psClear">${icon('trash')} ล้าง</button></div><span class="hint">ส่งมือถือให้ครูเซ็นในกรอบ หรือกด "เซ็นเต็มจอ" ให้เซ็นได้ง่ายขึ้น</span></div></div>` : ''}        <div class="field"><label>เลขไมล์${dep ? 'ตอนออก' : 'ตอนกลับ'} (กม.)</label><input id="odoIn" type="number" inputmode="numeric" min="0" value="${def}" placeholder="ไม่บังคับ — กรอกภายหลังได้"></div>
         ${!dep && a.odoStart != null ? `<p class="hint">เลขไมล์ตอนออก ${fmt.num(a.odoStart)} กม.</p>` : ''}
         <div class="field"><label>เวลา${dep ? 'ออก' : 'กลับถึง'} <span class="hint">ลืมกด/ไม่มีเน็ต แก้เป็นเวลาจริงได้ ย้อนหลังไม่เกิน 24 ชม.</span></label><input id="atIn" type="datetime-local" value="${fmt.local(new Date())}" min="${fmt.local(new Date(Date.now() - 24 * 36e5))}" max="${fmt.local(new Date(Date.now() + 5 * 6e4))}"></div>
         <div class="field" id="lateWrap" hidden><label>เหตุผลที่บันทึกย้อนหลัง <b class="req">*</b></label><input id="lateNote" list="lateList" placeholder="เช่น ไม่มีอินเทอร์เน็ต / ลืมกด"><datalist id="lateList"><option value="ไม่มีอินเทอร์เน็ต"><option value="ลืมกด"><option value="มือถือแบตหมด"></datalist></div>
@@ -415,9 +417,36 @@
         at.addEventListener('input', syncLate); at.addEventListener('change', syncLate);
         if (dep || noSign) return;
         let pad = null; const wrap = el.querySelector('#psWrap');
-        if (med) { pad = UI.signaturePad(el.querySelector('#psPad')); el._ps = pad; }
-        el.addEventListener('change', e => { if (e.target.name !== 'psHas') return; wrap.hidden = e.target.value !== '1'; if (!wrap.hidden && !pad) { pad = UI.signaturePad(el.querySelector('#psPad')); el._ps = pad; } });
-        el.querySelector('#psClear').addEventListener('click', () => pad && pad.clear());
+        const img = el.querySelector('#psImg'), cv = el.querySelector('#psPad');
+        const mkPad = () => { if (!pad) { pad = UI.signaturePad(cv, { thick: 1.8 }); el._ps = pad; } };
+        const showSmall = () => { img.hidden = true; img.removeAttribute('src'); cv.hidden = false; el._ps = pad; };
+        if (med) mkPad();
+        el.addEventListener('change', e => {
+          if (e.target.name !== 'psHas') return;
+          wrap.hidden = e.target.value !== '1'; el.querySelector('#dropWrap').hidden = e.target.value !== 'drop';
+          if (!wrap.hidden) mkPad();
+        });
+        el.querySelector('#psClear').addEventListener('click', () => { if (pad) pad.clear(); showSmall(); });
+        // เซ็นเต็มจอ: กระดาษเต็มหน้าจอ (หมุนแนวนอนได้) · ตกลง → ใช้ลายเซ็นนี้ แสดงตัวอย่างในกรอบเดิม
+        el.querySelector('#psFull').addEventListener('click', () => {
+          const ov = document.createElement('div');
+          ov.className = 'sig-full';
+          ov.innerHTML = `<div class="sf-head"><b>${icon('edit')} ครูเซ็นชื่อ</b><span>หมุนมือถือเป็นแนวนอนได้ · เซ็นให้เต็มกรอบ</span></div>
+            <div class="sf-pad"><canvas aria-label="ช่องเซ็นชื่อเต็มจอ"></canvas><span class="sf-base"></span><span class="sf-x">✕</span></div>
+            <div class="sf-acts"><button type="button" class="btn btn-ghost" data-sf="clear">${icon('trash')} ล้าง</button><button type="button" class="btn btn-ghost" data-sf="cancel">ยกเลิก</button><button type="button" class="btn btn-ok" data-sf="ok">${icon('check')} ใช้ลายเซ็นนี้</button></div>`;
+          document.body.appendChild(ov);
+          const fp = UI.signaturePad(ov.querySelector('canvas'), { thick: 1.6 });
+          const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
+          const onKey = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } };
+          document.addEventListener('keydown', onKey, true);
+          ov.addEventListener('click', ev => {
+            const b = ev.target.closest('[data-sf]'); if (!b) return;
+            if (b.dataset.sf === 'clear') return fp.clear();
+            if (b.dataset.sf === 'cancel') return close();
+            const er = fp.check(); if (er) return UI.toast(er, 'error');
+            el._ps = fp; img.src = fp.toPNG(); img.hidden = false; cv.hidden = true; close();
+          });
+        });
       },
       actions: [{ label: 'ยกเลิก', value: null }, { label: dep ? 'ตรวจแล้ว ออกเดินทาง' : 'กลับถึงแล้ว', kind: dep ? 'btn-primary' : 'btn-ok', icon: 'check', onClick: async el => {
         let check = null, note = '';
@@ -437,7 +466,8 @@
             if (!nm) { UI.toast('กรุณาระบุชื่อครูที่ลงชื่อ', 'error'); return false; }
             const er = pad ? pad.check() : 'กรุณาให้ครูเซ็นชื่อ'; if (er) { UI.toast(er, 'error'); return false; }
             paxSign = { has: true, name: nm, img: pad.toPNG(), at: new Date().toISOString() };
-          } else if (has === '0') paxSign = { has: false, at: new Date().toISOString() };
+          } else if (has === 'drop') paxSign = { has: false, drop: true, place: el.querySelector('#dropPlace').value.trim(), at: new Date().toISOString() };
+          else if (has === '0') paxSign = { has: false, at: new Date().toISOString() };
         }
         const late = el.querySelector('#lateWrap').hidden ? '' : el.querySelector('#lateNote').value.trim();
         if (!el.querySelector('#lateWrap').hidden && !late && !admin) { UI.toast('กรุณาระบุเหตุผลที่บันทึกย้อนหลัง', 'error'); el.querySelector('#lateNote').focus(); return false; }

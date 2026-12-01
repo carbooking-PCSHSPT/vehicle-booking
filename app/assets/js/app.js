@@ -310,7 +310,7 @@ const C = (() => {
         </div>
         ${['approved', 'ontrip'].includes(r.status) && a.status !== 'returned' && d && telOf(d.phone) ? `<a class="btn btn-ok as-call" href="tel:${esc(telOf(d.phone))}">${icon('phone')} โทรหาคนขับ ${esc(firstName(d.name))} · ${esc(d.phone)}</a>` : ''}
         ${a.note ? `<div class="note">${icon('info')} ${esc(a.note)}</div>` : ''}
-        ${a.paxSign ? (a.paxSign.has ? `<div class="ps-show">${icon('edit')}<span>ครูผู้ร่วมเดินทางลงชื่อยืนยันกลับถึง <b>${esc(a.paxSign.name)}</b> <small>${fmt.dt(a.paxSign.at)}</small></span>${a.paxSign.img ? `<img src="${a.paxSign.img}" alt="ลายเซ็นครู">` : ''}</div>` : `<div class="ps-show none">${icon('info')}<span>ไม่มีครูไปด้วย <small>${fmt.dt(a.paxSign.at)}</small></span></div>`) : ''}
+        ${a.paxSign ? (a.paxSign.has ? `<div class="ps-show">${icon('edit')}<span>ครูผู้ร่วมเดินทางลงชื่อยืนยันกลับถึง <b>${esc(a.paxSign.name)}</b> <small>${fmt.dt(a.paxSign.at)}</small></span>${a.paxSign.img ? `<img src="${a.paxSign.img}" alt="ลายเซ็นครู">` : ''}</div>` : `<div class="ps-show none">${icon('info')}<span>${a.paxSign.drop ? `ไปส่ง ครูไม่ได้กลับด้วย${a.paxSign.place ? ` · ส่งที่ ${esc(a.paxSign.place)}` : ''}` : 'ไม่มีครูไปด้วย'} <small>${fmt.dt(a.paxSign.at)}</small></span></div>`) : ''}
       </div>`;
     }).join('');
   }

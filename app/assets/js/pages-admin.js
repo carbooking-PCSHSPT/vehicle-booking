@@ -357,7 +357,7 @@
             <div><small>ระยะทาง</small><b>${km != null ? fmt.num(km) + ' กม.' : '—'}</b><em>${dur(a.departedAt, a.returnedAt) || 'ใช้เวลา —'}</em></div>
             <div><small>ค่าใช้จ่าย</small><b>${fmt.money(xsum)} ฿</b><em>${xs.length} รายการ</em></div>
           </div>
-          ${a.paxSign ? (a.paxSign.has ? `<div class="ps-show">${icon('edit')}<span>ครูผู้ร่วมเดินทางลงชื่อยืนยันกลับถึง <b>${esc(a.paxSign.name)}</b> <small>${fmt.dt(a.paxSign.at)}</small></span>${a.paxSign.img ? `<img src="${a.paxSign.img}" alt="ลายเซ็นครู">` : ''}</div>` : `<div class="ps-show none">${icon('info')}<span>ไม่มีครูไปด้วย <small>${fmt.dt(a.paxSign.at)}</small></span></div>`) : ''}
+          ${a.paxSign ? (a.paxSign.has ? `<div class="ps-show">${icon('edit')}<span>ครูผู้ร่วมเดินทางลงชื่อยืนยันกลับถึง <b>${esc(a.paxSign.name)}</b> <small>${fmt.dt(a.paxSign.at)}</small></span>${a.paxSign.img ? `<img src="${a.paxSign.img}" alt="ลายเซ็นครู">` : ''}</div>` : `<div class="ps-show none">${icon('info')}<span>${a.paxSign.drop ? `ไปส่ง ครูไม่ได้กลับด้วย${a.paxSign.place ? ` · ส่งที่ ${esc(a.paxSign.place)}` : ''}` : 'ไม่มีครูไปด้วย'} <small>${fmt.dt(a.paxSign.at)}</small></span></div>`) : ''}
           ${a.note ? `<div class="note">${icon('info')} ${esc(a.note)}</div>` : ''}
           <div class="ts-act">${asgBtns(a, i)}</div></div>`).join('')}</div></div>`;
     };
