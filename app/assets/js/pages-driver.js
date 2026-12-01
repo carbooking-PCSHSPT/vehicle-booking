@@ -392,29 +392,29 @@
     const early = !dep && !S.selfTrip(r) && earlyReturn(r);
     const def = dep ? (a.odoStart ?? lastOdo(a.vehicleId) ?? '') : (a.odoEnd ?? '');
     const res = await UI.modal({
-      title: dep ? `${icon('navigation')} ตรวจรถและออกเดินทาง` : `${icon('home')} ยืนยันกลับถึงโรงเรียน`,
+      title: dep ? `${icon('navigation')} ออกเดินทาง` : `${icon('home')} ถึงโรงเรียนแล้ว`,
       body: `<div class="stack">
         <div class="note-box navy">${icon(kindIcon(v.kind))}<div><b>${esc(v.name)} · ${esc(v.plate)}</b><br>${esc(S.destName(r))} · ${fmt.range(r.startAt, r.endAt)}</div></div>
         ${dep && S.docWarn(v.id) ? `<div class="note-box red">${icon('alert')}<div><b>เอกสารรถคันนี้หมดอายุ:</b> ${esc(S.docWarn(v.id))}<br>ยังออกได้ · ระบบแจ้งแอดมินอัตโนมัติ</div></div>` : ''}
-        ${dep ? `<div class="chk-box"><div class="chk-head"><b>${icon('shield')} ตรวจสภาพรถก่อนออกเดินทาง</b>${admin ? '<span class="hint">แอดมินบันทึกแทน — ข้ามได้</span>' : '<span class="hint">ติ๊กให้ครบทุกข้อ</span>'}</div>
-          <button type="button" class="btn btn-ok chk-all" id="chkAll">${icon('checkCircle')} ตรวจแล้ว ปกติทุกข้อ</button>
+        ${dep ? `<div class="chk-box"><div class="chk-head"><b>${icon('shield')} ตรวจสภาพรถก่อนออกเดินทาง</b>${admin ? '<span class="hint">แอดมินบันทึกแทน — ข้ามได้</span>' : ''}</div>
+          <button type="button" class="btn btn-ok chk-all" id="chkAll">${icon('checkCircle')} รถปกติทุกข้อ</button>
           ${CHECKS.map((c, k) => `<label class="chk-item"><input type="checkbox" data-chk="${k}"><span>${c}</span></label>`).join('')}
           <div class="field" style="margin-top:8px"><label>พบปัญหา <span class="hint">(ถ้ามี — แจ้งแอดมินอัตโนมัติ)</span></label><input id="chkNote" placeholder="เช่น ไฟเลี้ยวขวาไม่ติด"></div></div>` : ''}
-        ${forgot ? `<div class="note-box warn-y">${icon('clock')}<div><b>ยังไม่ได้กดออกเดินทาง</b> — ระบบบันทึกให้ว่า <b>ลืมกดออก</b> ใช้เวลาออกตามกำหนด ${fmt.time(r.startAt)}</div></div>` : ''}
-        ${early ? `<div class="note-box">${icon('info')}<div>กลับก่อนกำหนด (${fmt.when(r.endAt)}) — ระบบบันทึกให้ว่า <b>เสร็จภารกิจก่อนเวลา</b></div></div>` : ''}
-        ${!dep && !noSign ? `<div class="ps-box"><div class="chk-head"><b>${icon('edit')} ${med ? 'ผู้ดูแลที่ไปด้วย (ครู/พยาบาล) ลงชื่อ' : 'ครูผู้ร่วมเดินทางลงชื่อ'}</b><span class="hint">ยืนยันเวลากลับถึง</span></div>
+        ${forgot ? `<div class="note-box warn-y">${icon('clock')}<div><b>ลืมกดออก</b> — ระบบใช้เวลาออก ${fmt.time(r.startAt)} ให้</div></div>` : ''}
+        ${early ? `<div class="note-box">${icon('info')}<div>กลับก่อนกำหนด — ระบบบันทึกว่า <b>เสร็จก่อนเวลา</b> ให้</div></div>` : ''}
+        ${!dep && !noSign ? `<div class="ps-box"><div class="chk-head"><b>${icon('edit')} ${med ? 'ผู้ดูแลที่ไปด้วย (ครู/พยาบาล) ลงชื่อ' : 'ครูเซ็นชื่อ'}</b></div>
           ${(() => { const drop0 = !med && S.tripType(r) === 'oneway' && r.onewayDir === 'drop';   // คำขอแบบไปส่งอย่างเดียว → เลือก "ไปส่ง" ให้เลย
             return `<div class="ps-opt" ${med ? 'hidden' : ''}><label><input type="radio" name="psHas" value="1" ${med ? 'checked' : ''}> ครูกลับมาด้วย (เซ็นชื่อ)</label><label><input type="radio" name="psHas" value="drop" ${drop0 ? 'checked' : ''}> ไปส่ง ครูไม่ได้กลับด้วย</label><label><input type="radio" name="psHas" value="0"> ไม่มีครูไปด้วย</label></div>
           <div class="field" id="dropWrap" ${drop0 ? '' : 'hidden'}><label>ส่งครูที่ <span class="hint">(ไม่บังคับ)</span></label><input id="dropPlace" value="${esc(S.destName(r))}" placeholder="เช่น โรงแรม / สนามสอบ"></div>`; })()}
           <div id="psWrap" ${med ? '' : 'hidden'}><div class="field"><label>${med ? 'ชื่อผู้ดูแล' : 'ชื่อครูที่ลงชื่อ'} <b class="req">*</b></label><input id="psName" list="psList" value="${esc(med ? ((r.medical.carer || {}).name || '') : r.requester.name)}" autocomplete="off"><datalist id="psList">${[r.requester.name, ...String(r.passengerNames || '').split(/[,\n،]+/)].map(x => x.trim()).filter(x => x && !/^[-–.\s]+$/.test(x)).map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
             <div class="sig-pad sig-big"><canvas id="psPad" aria-label="ช่องเซ็นชื่อครู"></canvas><span class="sig-base">ครูลงชื่อบนเส้นนี้</span><span class="sig-x">✕</span><img id="psImg" alt="ลายเซ็นครู" hidden></div>
-            <div class="ps-btns"><button type="button" class="btn btn-primary" id="psFull">${icon('maximize')} เซ็นเต็มจอ</button><button type="button" class="btn btn-ghost" id="psClear">${icon('trash')} ล้าง</button></div><span class="hint">ส่งมือถือให้ครูเซ็นในกรอบ หรือกด "เซ็นเต็มจอ" ให้เซ็นได้ง่ายขึ้น</span></div></div>` : ''}        <div class="field"><label>เลขไมล์${dep ? 'ตอนออก' : 'ตอนกลับ'} (กม.)</label><input id="odoIn" type="number" inputmode="numeric" min="0" value="${def}" placeholder="ไม่บังคับ — กรอกภายหลังได้"></div>
+            <div class="ps-btns"><button type="button" class="btn btn-primary" id="psFull">${icon('maximize')} เซ็นเต็มจอ</button><button type="button" class="btn btn-ghost" id="psClear">${icon('trash')} ล้าง</button></div></div></div>` : ''}        <div class="field"><label>เลขไมล์${dep ? 'ตอนออก' : 'ตอนกลับ'} (กม.)</label><input id="odoIn" type="number" inputmode="numeric" min="0" value="${def}" placeholder="ไม่บังคับ — กรอกภายหลังได้"></div>
         ${!dep && a.odoStart != null ? `<p class="hint">เลขไมล์ตอนออก ${fmt.num(a.odoStart)} กม.</p>` : ''}
         <details class="at-more"><summary>${icon('clock')} ลืมกด / ไม่มีเน็ต? แก้เป็นเวลาจริง</summary><div class="field"><label>เวลา${dep ? 'ออก' : 'กลับถึง'} <span class="hint">ย้อนหลังได้ไม่เกิน 24 ชม. · ระบบบันทึกว่า "ลืมกด" ให้เอง</span></label><input id="atIn" type="datetime-local" value="${fmt.local(new Date())}" min="${fmt.local(new Date(Date.now() - 24 * 36e5))}" max="${fmt.local(new Date(Date.now() + 5 * 6e4))}"></div></details>
       </div>`,
       onOpen(el) {
         // ตรวจรถ: ปุ่มเดียวติ๊กครบทุกข้อ
-        const ca = el.querySelector('#chkAll'); if (ca) ca.addEventListener('click', () => { el.querySelectorAll('[data-chk]').forEach(x => { x.checked = true; }); ca.classList.add('done'); ca.innerHTML = `${icon('check')} ตรวจครบแล้ว · กดออกเดินทางด้านล่าง`; });
+        const ca = el.querySelector('#chkAll'); if (ca) ca.addEventListener('click', () => { el.querySelectorAll('[data-chk]').forEach(x => { x.checked = true; }); ca.classList.add('done'); ca.innerHTML = `${icon('check')} ตรวจครบแล้ว`; });
         if (dep || noSign) return;
         let pad = null; const wrap = el.querySelector('#psWrap');
         const img = el.querySelector('#psImg'), cv = el.querySelector('#psPad');
@@ -448,7 +448,7 @@
           });
         });
       },
-      actions: [{ label: 'ยกเลิก', value: null }, { label: dep ? 'ตรวจแล้ว ออกเดินทาง' : 'กลับถึงแล้ว', kind: dep ? 'btn-primary' : 'btn-ok', icon: 'check', onClick: async el => {
+      actions: [{ label: 'ยกเลิก', value: null }, { label: dep ? 'ออกเดินทาง' : 'ถึงโรงเรียนแล้ว', kind: dep ? 'btn-primary' : 'btn-ok', icon: 'check', onClick: async el => {
         let check = null, note = '';
         if (dep) {
           const miss = [...el.querySelectorAll('[data-chk]')].filter(x => !x.checked).map(x => CHECKS[+x.dataset.chk]);
@@ -474,7 +474,7 @@
         return true;
       } }]
     });
-    if (res) UI.toast((S.offline() ? 'ไม่มีเน็ต — บันทึกไว้ในเครื่องแล้ว จะส่งเองเมื่อมีสัญญาณ · ' : '') + (dep ? 'บันทึกออกเดินทางแล้ว เดินทางปลอดภัยนะครับ' : 'บันทึกกลับถึงแล้ว (ปิดงานอัตโนมัติ) — บันทึกค่าใช้จ่ายย้อนหลังได้ภายใน 30 วัน'));
+    if (res) UI.toast((S.offline() ? 'ไม่มีเน็ต — บันทึกไว้ในเครื่องแล้ว จะส่งเองเมื่อมีสัญญาณ · ' : '') + (dep ? 'บันทึกออกเดินทางแล้ว เดินทางปลอดภัยนะครับ' : 'บันทึกแล้ว ✓ ถึงโรงเรียน'));
   };
 
   function myJobs(driverId) {
@@ -515,9 +515,9 @@
       </div>
       <div class="job-acts">
         ${a.status === 'assigned' ? departBtn(r, i) : ''}
-        ${a.status === 'assigned' && Date.now() >= new Date(r.startAt).getTime() ? `<button class="btn btn-ghost full" data-go="returned" data-r="${r.id}" data-i="${i}">${icon('home')} ลืมกดออก · กลับถึงโรงเรียนแล้ว</button>` : ''}
+        ${a.status === 'assigned' && Date.now() >= new Date(r.startAt).getTime() + 36e5 ? `<button class="btn btn-ghost full" data-go="returned" data-r="${r.id}" data-i="${i}">${icon('home')} ลืมกดออก · ถึงโรงเรียนแล้ว</button>` : ''}
         ${a.check && !a.check.ok && !a.check.skipped ? `<div class="note-box warn-y full">${icon('alert')}<div><b>แจ้งปัญหาก่อนออกเดินทาง:</b> ${esc([...(a.check.miss || []), a.check.note].filter(Boolean).join(' · '))}</div></div>` : ''}
-        ${a.status === 'ontrip' ? `<button class="btn btn-ok full" data-go="returned" data-r="${r.id}" data-i="${i}">${icon('home')} กลับถึงโรงเรียนแล้ว</button>` : ''}
+        ${a.status === 'ontrip' ? `<button class="btn btn-ok full" data-go="returned" data-r="${r.id}" data-i="${i}">${icon('home')} ถึงโรงเรียนแล้ว</button>` : ''}
         ${a.status !== 'assigned' ? `<button class="btn btn-gold" data-fuel data-r="${r.id}" data-v="${a.vehicleId}">${icon('fuel')} ${mine.length ? `ค่าใช้จ่าย (${mine.length} รายการ) · ดู/เพิ่ม` : 'บันทึกค่าใช้จ่าย'}</button><button class="btn btn-ghost" data-odo data-r="${r.id}" data-i="${i}">${icon('gauge')} แก้เลขไมล์</button>` : ''}
         ${!detail ? `<a class="btn btn-ghost full" href="#/driver/${r.id}/${i}">${icon('info')} ดูรายละเอียดงาน</a>` : ''}
       </div>
@@ -525,6 +525,7 @@
   }
   // คลิกในหน้าคนขับ (ใช้ทั้งหน้าหลักและการ์ดรายละเอียดที่เด้งขึ้น)
   async function onJobClick(e) {
+      const nx = e.target.closest('[data-noexp]'); if (nx) { noExpAdd(nx.dataset.noexp.split(',')); UI.toast('รับทราบ — ไม่มีค่าใช้จ่าย'); App.render(); return; }
       const pp = e.target.closest('[data-pop]'); if (pp) { e.preventDefault(); const r = S.request(pp.dataset.pop); if (r) jobPopup(r, +pp.dataset.i); return; }
       const em = e.target.closest('[data-emgo]'); if (em) { const r = await Pages._medicalModal(em.dataset.drv ? { admin: true, driverId: em.dataset.drv } : {}); if (r) App.render(); return; }
       const sp = e.target.closest('[data-spgo]'); if (sp) { const r = await Pages._supplyModal(sp.dataset.drv ? { admin: true, driverId: sp.dataset.drv } : {}); if (r) App.render(); return; }
@@ -620,8 +621,9 @@
     const live = jobs.find(j => j.a.status === 'ontrip');
     const next = live || jobs.find(j => j.a.status === 'assigned' && new Date(j.r.endAt) >= now);
     const late = jobs.filter(j => j.a.status === 'assigned' && new Date(j.r.startAt) < t0 && j !== next);
-    const noExp = jobs.filter(j => isDone(j) && !j.r.supply && !(j.r.expenses || []).some(e => e.vehicleId === j.a.vehicleId) && now - new Date(j.a.returnedAt || j.r.endAt) < 30 * 864e5).slice(-5).reverse();
-    const today = jobs.filter(j => j !== next && inRange(j, [t0, t1]));
+    const noneSet = noExpSaved();   // งานที่คนขับกด "ไม่มีค่าใช้จ่าย" แล้ว (จำในเครื่อง)
+    const noExp = jobs.filter(j => isDone(j) && !j.r.supply && !noneSet.has(`${j.r.id}|${j.a.vehicleId}`) && !(j.r.expenses || []).some(e => e.vehicleId === j.a.vehicleId) && now - new Date(j.a.returnedAt || j.r.endAt) < 30 * 864e5).slice(-5).reverse();
+    const today = jobs.filter(j => j !== next && !isDone(j) && inRange(j, [t0, t1]));   // งานที่เสร็จแล้วดูในปฏิทิน
     const tmrN = jobs.filter(j => inRange(j, [t1, addD(t1, 1)]) && !isDone(j)).length;
     const wkN = jobs.filter(j => inRange(j, rangeOf('week', now)) && !isDone(j)).length;
     const card = next ? (() => {
@@ -633,8 +635,8 @@
       return `<div class="dh-next dh-next2 ${onTrip ? 'live' : ''}">
         <a class="dh-next-main" href="${jobHref(next)}" data-pop="${r.id}" data-i="${next.i}"><small>${onTrip ? '● กำลังเดินทางอยู่' : 'งานถัดไป · ' + (relDay(r.startAt) || dShort(r.startAt))}</small><h3>${esc(S.destName(r))}</h3>
           <p class="dh-line">${fmt.time(r.startAt).replace(' น.', '')} – ${multi ? dShort(r.endAt) + ' ' : ''}${fmt.time(r.endAt)} · ${esc(C.vName(next.a.vehicleId))}</p>${brief ? `<p class="dh-brief">${brief}</p>` : ''}</a>
-        ${onTrip ? `<button class="btn btn-ok" data-go="returned" data-r="${r.id}" data-i="${next.i}">${icon('home')} กลับถึงโรงเรียนแล้ว</button>` : departBtn(r, next.i, 'btn btn-gold')}
-        ${!onTrip && now >= new Date(r.startAt) ? `<button class="btn btn-ghost dh-forgot" data-go="returned" data-r="${r.id}" data-i="${next.i}">${icon('home')} ลืมกดออก · กลับถึงโรงเรียนแล้ว</button>` : ''}
+        ${onTrip ? `<button class="btn btn-ok" data-go="returned" data-r="${r.id}" data-i="${next.i}">${icon('home')} ถึงโรงเรียนแล้ว</button>` : departBtn(r, next.i, 'btn btn-gold')}
+        ${!onTrip && now - new Date(r.startAt) >= 36e5 ? `<button class="btn btn-ghost dh-forgot" data-go="returned" data-r="${r.id}" data-i="${next.i}">${icon('home')} ลืมกดออก · ถึงโรงเรียนแล้ว</button>` : ''}
         <div class="dh-sub">${ph ? `<a href="tel:${esc(String(ph).replace(/[^0-9+]/g, ''))}">${icon('phone')} โทร</a>` : ''}${nav ? `<a href="${nav}" target="_blank" rel="noopener">${icon('navigation')} นำทาง</a>` : ''}<a href="${jobHref(next)}" data-pop="${r.id}" data-i="${next.i}">${icon('info')} รายละเอียด</a></div>
       </div>`; })()
       : `<div class="dh-free">${icon('checkCircle')}<b>ตอนนี้ไม่มีงานที่ต้องออก</b></div>`;
@@ -646,12 +648,16 @@
       ${go}
       ${duty ? `<div class="dh-duty">${icon('clock')} ${duty}</div>` : ''}
       ${late.length ? `<div class="dh-late">${icon('alert')}<div><b>ยังไม่ได้กดสถานะ ${late.length} งาน</b>${late.map(j => `<a href="${jobHref(j)}">${dShort(j.r.startAt)} · ${esc(S.destName(j.r))}</a>`).join('')}</div></div>` : ''}
-      ${noExp.length ? `<div class="dh-late dh-exp">${icon('fuel')}<div><b>ยังไม่บันทึกค่าใช้จ่าย ${noExp.length} งาน</b><small>ไม่มีค่าใช้จ่ายก็ไม่ต้องทำอะไร</small>${noExp.map(j => `<button type="button" data-fuel data-r="${j.r.id}" data-v="${j.a.vehicleId}">${dShort(j.r.startAt)} · ${esc(S.destName(j.r))}</button>`).join('')}</div></div>` : ''}
+      ${noExp.length ? `<div class="dh-late dh-exp">${icon('fuel')}<div><b>ค่าใช้จ่าย ${noExp.length} งาน</b><small>มีค่าน้ำมัน/ทางด่วน กดชื่องานเพื่อบันทึก · ไม่มี กด "ไม่มี"</small>${noExp.map(j => `<div class="nx-row"><button type="button" data-fuel data-r="${j.r.id}" data-v="${j.a.vehicleId}">${dShort(j.r.startAt)} · ${esc(S.destName(j.r))}</button><button type="button" class="nx-none" data-noexp="${j.r.id}|${j.a.vehicleId}">ไม่มี</button></div>`).join('')}${noExp.length > 1 ? `<button type="button" class="nx-all" data-noexp="${noExp.map(j => `${j.r.id}|${j.a.vehicleId}`).join(',')}">${icon('check')} ไม่มีค่าใช้จ่ายทั้งหมด</button>` : ''}</div></div>` : ''}
       ${today.length ? `<div class="dh-today"><h4>งานอื่นวันนี้ <small>${today.length} งาน</small></h4>${today.map(j => dhRow(j, t0)).join('')}</div>` : ''}
       <a class="dh-more" href="${calLink}"><span>${tmrN ? `พรุ่งนี้ ${tmrN} งาน · ` : 'พรุ่งนี้ไม่มีงาน · '}สัปดาห์นี้ ${wkN} งาน</span><b>ดูทั้งหมด ${icon('chevR')}</b></a>
     </div>`;
   }
   const gbDrvOf = d => (S.garbageVehicle() || {}).driverId === d.id;
+  // "ไม่มีค่าใช้จ่าย": จำในเครื่องคนขับ (ไม่ต้องแก้ฐานข้อมูล) · เก็บล่าสุด 200 งาน
+  const NX_KEY = 'vb-noexp';
+  function noExpSaved() { try { return new Set(JSON.parse(localStorage.getItem(NX_KEY) || '[]')); } catch (e) { return new Set(); } }
+  function noExpAdd(keys) { try { const s = [...noExpSaved(), ...keys]; localStorage.setItem(NX_KEY, JSON.stringify([...new Set(s)].slice(-200))); } catch (e) { /* ไม่จำก็ได้ */ } }
   // ขนาดตัวอักษรแบบย่อ (มุมขวาบน)
   const fsMini = () => `<div class="fs-bar fs-mini" role="group" aria-label="ขนาดตัวอักษร">${['ก', 'ก+', 'ก++'].map((l, k) => `<button type="button" class="${fsGet() === k ? 'on' : ''}" data-fs="${k}" aria-label="ตัวอักษรขนาด ${l}">${l}</button>`).join('')}</div>`;
 

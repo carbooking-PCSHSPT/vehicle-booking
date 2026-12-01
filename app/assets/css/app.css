@@ -2604,3 +2604,9 @@ html:not(.vm-adm) .vm-pick, html:not(.vm-adm) .vm-sep { display: none !important
 .at-more summary .i { width: 16px; height: 16px; }
 .at-more[open] summary { margin-bottom: 8px; color: var(--navy); }
 .dh-next2 > .dh-forgot { background: rgba(255,255,255,.14); color: #fff; border: 1px solid rgba(255,255,255,.4); box-shadow: none; }
+/* ค่าใช้จ่าย: ปุ่ม "ไม่มี" ต่อท้ายแต่ละงาน */
+.dh-exp .nx-row { display: flex; align-items: center; gap: 8px; }
+.dh-exp .nx-row > button:first-child { flex: 1; min-width: 0; text-align: left; }
+.dh-exp .nx-none { flex: none; min-height: 38px; padding: 4px 16px; border-radius: 12px; border: 1px solid #e3c98a; background: #fff; color: #7a5a12; font: 600 .9rem var(--font-display); cursor: pointer; text-decoration: none; }
+.dh-exp .nx-all { margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; justify-self: start; min-height: 40px; padding: 6px 14px; border-radius: 12px; border: 0; background: #f6e7bf; color: #6b4e0e; font: 600 .9rem var(--font-display); cursor: pointer; text-decoration: none; }
+.dh-exp .nx-all .i { width: 16px; height: 16px; }
