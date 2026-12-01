@@ -350,7 +350,7 @@
       return `<div class="card ts-card"><div class="card-head"><h3>${icon('route')} สรุปการเดินทาง</h3>
           <div class="ts-tot"><span>${icon('van')} ${rows.length} คัน</span><span>${icon('gauge')} ${kmAll ? fmt.num(kmAll) + ' กม.' : 'ยังไม่มีเลขไมล์'}</span><span>${icon('coins')} ${fmt.money(expTotal)} บาท</span></div></div>
         <div class="stack" style="gap:12px">${rows.map(({ a, i, v, d, km, xs, xsum }) => `<div class="ts-row">
-          <div class="ts-veh"><div><b>${esc(v.name || '—')}</b> <small>${esc(v.plate || '')}</small><small class="ts-drv">${icon('wheel')} ${d ? esc(d.name) : 'ยังไม่ระบุคนขับ'}${d && d.phone ? ` · <a class="link" href="tel:${esc(d.phone)}">${esc(d.phone)}</a>` : ''}</small></div><span class="pill tone-${a.status === 'ontrip' ? 'live pulse' : a.status === 'returned' ? 'done' : 'ok'}">${S.ASSIGN[a.status]}</span></div>
+          <div class="ts-veh"><div><b>${esc(v.name || '—')}</b> <small>${esc(v.plate || '')}</small><small class="ts-drv">${icon('wheel')} ${d ? esc(d.name) : 'ยังไม่ระบุคนขับ'}${d && d.phone ? ` · <a class="link" href="tel:${esc(d.phone)}">${esc(fmt.phone(d.phone))}</a>` : ''}</small></div><span class="pill tone-${a.status === 'ontrip' ? 'live pulse' : a.status === 'returned' ? 'done' : 'ok'}">${S.ASSIGN[a.status]}</span></div>
           <div class="ts-grid">
             <div><small>ออกเดินทาง</small><b>${a.departedAt ? fmt.when(a.departedAt) : '—'}</b><em>ไมล์ ${a.odoStart != null ? fmt.num(a.odoStart) : '—'}</em></div>
             <div><small>กลับถึง</small><b>${a.returnedAt ? fmt.when(a.returnedAt) : '—'}</b><em>ไมล์ ${a.odoEnd != null ? fmt.num(a.odoEnd) : '—'}</em></div>
@@ -806,7 +806,7 @@
             <div class="field"><label>บริษัทประกันภัย</label><input name="insCompany" value="${esc(p.insurance.company || '')}"></div>
             <div class="field"><label>ชั้นประกัน</label><input name="insCls" value="${esc(p.insurance.cls || '')}"></div>
             <div class="field"><label>เลขกรมธรรม์ ประกันภัย</label><input name="insNo" value="${esc(p.insurance.policyNo || '')}"></div>
-            <div class="field"><label>เบอร์แจ้งเคลม</label><input name="insPhone" value="${esc(p.insurance.phone || '')}"></div>
+            <div class="field"><label>เบอร์แจ้งเคลม</label><input name="insPhone" value="${esc(fmt.phone(p.insurance.phone || ''))}"></div>
             <div class="field"><label>เลขตัวถัง</label><input name="chassisNo" value="${esc(p.chassisNo || '')}"></div>
             <div class="field"><label>เลขเครื่องยนต์</label><input name="engineNo" value="${esc(p.engineNo || '')}"></div>
             <div class="field"><label>ชนิดเชื้อเพลิง</label><input name="fuelType" value="${esc(p.fuelType || '')}"></div>
@@ -893,7 +893,7 @@
       title: `${icon('wheel')} ${d.id ? 'แก้ไข' : 'เพิ่ม'}พนักงานขับรถ`,
       body: `<form id="dmF" class="grid2">
         <div class="field full"><label>ชื่อ-นามสกุล <b class="req">*</b></label><input name="name" value="${esc(d.name)}"></div>
-        <div class="field"><label>เบอร์โทร (ครูเห็น)</label><input name="phone" value="${esc(d.phone || '')}"></div>
+        <div class="field"><label>เบอร์โทร (ครูเห็น)</label><input name="phone" value="${esc(fmt.phone(d.phone || ''))}"></div>
         <div class="field"><label>เลขใบขับขี่</label><input name="licenseNo" value="${esc(d.licenseNo || '')}"></div>
         <div class="field"><label>ใบขับขี่หมดอายุ</label><input type="date" name="licenseExpiry" value="${esc(d.licenseExpiry || '')}"></div>
         <div class="field"><label class="check" style="margin-top:28px"><input type="checkbox" name="active" ${d.active !== false ? 'checked' : ''}> ปฏิบัติงานอยู่</label></div>
@@ -992,7 +992,7 @@
             const u = S.user(ed.dataset.ed), sup = S.isSuper(S.me);
             const res = await UI.modal({ title: `${icon('user')} ${esc(u.name || u.email)}`, body: `<form id="uF" class="grid2">
                 <div class="field full"><label>ชื่อ-นามสกุล</label><input name="name" value="${esc(u.name || '')}"></div>
-                <div class="field"><label>ฝ่าย</label><input name="dept" value="${esc(u.dept || '')}"></div><div class="field"><label>เบอร์โทร</label><input name="phone" value="${esc(u.phone || '')}"></div>
+                <div class="field"><label>ฝ่าย</label><input name="dept" value="${esc(u.dept || '')}"></div><div class="field"><label>เบอร์โทร</label><input name="phone" value="${esc(fmt.phone(u.phone || ''))}"></div>
                 <div class="field full"><label>สิทธิ์</label><div class="checks">${Object.keys(S.ROLES).map(r => `<label class="check"><input type="checkbox" name="roles" data-multi value="${r}" ${(u.roles || []).includes(r) ? 'checked' : ''} ${(r === 'admin' || r === 'superadmin') && !sup ? 'disabled' : ''}>${S.ROLES[r]}</label>`).join('')}</div></div>
                 <div class="field full"><label>ผูกกับพนักงานขับรถ (ถ้าเป็นคนขับ)</label><select name="driverId" id="uDrv"><option value="">— ไม่ผูก —</option>${S.db.drivers.map(d => { const cur = (S.driverOfUser({ ...u, roles: ['driver'] }) || {}).id === d.id, other = d.email && d.email !== u.email ? S.user(d.email) : null; return `<option value="${d.id}" ${cur ? 'selected' : ''}>${esc(d.name)}${other ? ` (ผูกกับบัญชี ${esc(S.usernameOf(other.email) || other.name || other.email)} อยู่ — จะย้ายมาบัญชีนี้)` : ''}</option>`; }).join('')}</select><span class="hint">${S.isUsernameEmail(u.email) ? 'เลือกคนขับแล้ว ระบบเติมชื่อ/เบอร์โทรตามคนขับให้ · ' : 'บัญชี Google ใช้ชื่อ/ฝ่าย/เบอร์ของเจ้าของบัญชีเหมือนเดิม · '}เอาสิทธิ์คนขับออก = ยกเลิกการผูก และคืนข้อมูลเดิม</span></div>
                 <div class="field full"><label class="check sb-check"><input type="checkbox" name="standby" ${(S.driverOfUser(u) || {}).standby ? 'checked' : ''}> ${icon('alert')} คนขับสำรอง (ฉุกเฉินเท่านั้น)</label><span class="hint">เช่น ครูเวรที่ขับรถนำส่งผู้ป่วยได้ · ระบบสร้างชื่อในพนักงานขับรถให้อัตโนมัติ ใช้ได้เฉพาะปุ่ม "ออกงานฉุกเฉิน" ไม่โผล่ตอนจัดรถ</span></div>
@@ -1550,7 +1550,7 @@
           </div><p class="hint">${icon('info')} ค่าเริ่มต้นเป็นพิกัดโดยประมาณ — กรุณาตรวจสอบและปักหมุดให้ตรงกับที่ตั้งโรงเรียนจริง</p></div>
           <div class="form-section"><h3>${icon('phone')} ข้อมูลติดต่อ (หน้า "ติดต่อเรา")</h3><div class="grid3">
             <div class="field"><label>ชื่อผู้รับสาย</label><input name="contactName" placeholder="เช่น นางนิตยา สุขทอง (พี่แหม่ม)" value="${esc(s.contactName || '')}"></div>
-            <div class="field"><label>โทรศัพท์</label><input name="contactPhone" type="tel" value="${esc(s.contactPhone || '')}"></div>
+            <div class="field"><label>โทรศัพท์</label><input name="contactPhone" type="tel" value="${esc(fmt.phone(s.contactPhone || ''))}"></div>
             <div class="field"><label>Gmail / อีเมล</label><input name="contactEmail" type="email" placeholder="example@gmail.com" value="${esc(s.contactEmail || '')}"></div>
             <div class="field"><label>ห้องทำงาน</label><input name="contactRoom" value="${esc(s.contactRoom || '')}"></div>
             <div class="field full"><label>ข้อความแนะนำ</label><textarea name="contactNote" rows="2">${esc(s.contactNote || '')}</textarea></div>
@@ -1560,7 +1560,7 @@
               <div class="field"><label>ระดับ</label><select data-k="level">${[1, 2, 3].map(l => `<option value="${l}" ${+c.level === l ? 'selected' : ''}>ระดับ ${l}</option>`).join('')}</select></div>
               <div class="field"><label>ตำแหน่ง</label><input data-k="position" value="${esc(c.position)}"></div>
               <div class="field"><label>ชื่อ-นามสกุล</label><input data-k="name" value="${esc(c.name)}" placeholder="(รอข้อมูล)"></div>
-              <div class="field"><label>เบอร์โทร</label><input data-k="phone" value="${esc(c.phone)}"></div>
+              <div class="field"><label>เบอร์โทร</label><input data-k="phone" value="${esc(fmt.phone(c.phone))}"></div>
               <div class="field"><label>อีเมล</label><input data-k="email" value="${esc(c.email)}"></div>
               <div class="field"><label>&nbsp;</label><button type="button" class="btn btn-ghost btn-sm" data-rmc="${i}">${icon('trash')} ลบ</button></div>
               <div class="field full">${C.filePicker('cph' + i, c.photo ? [c.photo] : [], { label: 'รูป', multiple: false })}</div>

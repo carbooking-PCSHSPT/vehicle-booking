@@ -2593,3 +2593,5 @@ html.fs-2 { font-size: 131.25%; }
 .sf-x { position: absolute; left: 4%; bottom: calc(22% + 4px); color: #c9c2b0; font-size: 1.6rem; pointer-events: none; }
 .sf-acts { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; }
 .sf-acts .btn { min-height: 52px; font-size: 1.02rem; }
+/* ตัวเลือกมุมมองหน้าจอ: แสดงเฉพาะแอดมิน (ผู้ใช้ทั่วไปใช้อัตโนมัติ) */
+html:not(.vm-adm) .vm-pick, html:not(.vm-adm) .vm-sep { display: none !important; }

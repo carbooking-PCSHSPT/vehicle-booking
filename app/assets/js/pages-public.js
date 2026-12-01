@@ -173,7 +173,7 @@
             <div class="field full"><label>ชื่อ-นามสกุล (พร้อมคำนำหน้า) <b class="req">*</b></label><input name="name" required value="${esc(me.name)}" placeholder="เช่น นางสาวสมใจ รักวิทยา"></div>
             <div class="field"><label>ตำแหน่ง</label><input name="position" value="${esc(me.position || '')}" placeholder="เช่น ครู, ครูชำนาญการ"></div>
             <div class="field"><label>ฝ่าย / กลุ่มสาระ <b class="req">*</b></label><select name="dept" required><option value="">เลือก…</option>${S.DEPTS.map(d => `<option ${d === me.dept ? 'selected' : ''}>${esc(d)}</option>`).join('')}${me.dept && !S.DEPTS.includes(me.dept) ? `<option selected>${esc(me.dept)}</option>` : ''}</select></div>
-            <div class="field"><label>เบอร์โทรศัพท์ <b class="req">*</b></label><input name="phone" type="tel" required value="${esc(me.phone || '')}" placeholder="08x-xxx-xxxx"></div>
+            <div class="field"><label>เบอร์โทรศัพท์ <b class="req">*</b></label><input name="phone" type="tel" required value="${esc(fmt.phone(me.phone || ''))}" placeholder="08x-xxx-xxxx"></div>
           </div>
           ${drvOnly ? '' : `<div class="sig-sec" id="sigSec">
             <div class="sig-label">${icon('edit')} ลายเซ็นอิเล็กทรอนิกส์ ${needSig ? '<b class="req">*</b>' : ''} <span class="hint" style="font-weight:400">(ใช้ลงในบันทึกข้อความขออนุญาตใช้รถ)</span></div>
@@ -532,7 +532,7 @@
       ${row('ผู้เดินทาง', `<b>${pax} คน</b> · ครู/บุคลากร ${+d.teachers || 0} · นักเรียน ${+d.students || 0}${+d.others ? ` · บุคคลอื่น ${+d.others}` : ''}`)}
       ${row('รายชื่อ', esc(d.passengerNames || ''))}
       ${row('จุดขึ้นรถ', esc(d.pickup || ''))}
-      ${row('เบอร์ติดต่อ', esc(d.contactPhone || ''))}
+      ${row('เบอร์ติดต่อ', esc(fmt.phone(d.contactPhone || '')))}
       ${row('ที่พัก', esc(d.lodging || ''))}
       ${row('หมายเหตุ', esc(d.note || ''))}
     </dl>
@@ -682,7 +682,7 @@
             <div class="vphoto">${v.photos && v.photos[0] ? UI.img(v.photos[0], v.name) : icon(kindIcon(v.kind))}<span class="el"><small>${v.no || ''}</small><b>${({ van: 'Va', bus: 'Bu', minibus: 'Mb', car: 'Se', suv: 'Su', pickup: 'Pk', truck: 'Tr', special: 'Sp' })[v.kind] || 'Ve'}</b></span>${pill(st)}</div>
             <div class="vbody"><h3>${esc(v.name)}</h3><span class="plate">${esc(v.plate)} · ${esc(v.brand || '')} ${esc(v.model || '')}</span>
               <div class="vmeta"><span class="tag navy">${icon('seat')}${v.seats} ที่นั่ง</span><span class="tag">${icon(kindIcon(v.kind))}${esc(v.type || S.KINDS[v.kind] || '')}</span>${(v.features || []).includes('แอร์') ? `<span class="tag">${icon('snow')}แอร์</span>` : ''}</div>
-              <div class="vdriver">${UI.avatar(d ? d.name : '?')}<div><b>${d ? esc(d.name) : 'ยังไม่ระบุคนขับ'}</b><small>${d && d.phone ? esc(d.phone) : 'คนขับที่รับผิดชอบ'}</small></div></div></div>
+              <div class="vdriver">${UI.avatar(d ? d.name : '?')}<div><b>${d ? esc(d.name) : 'ยังไม่ระบุคนขับ'}</b><small>${d && d.phone ? esc(fmt.phone(d.phone)) : 'คนขับที่รับผิดชอบ'}</small></div></div></div>
           </a>`; }).join('') || UI.empty('ยังไม่มีข้อมูลรถ', 'van')}</div></div></div>`
     };
   };
@@ -708,7 +708,7 @@
           </div>
           <div class="stack" style="gap:18px">
             <div class="card"><div class="card-head"><h3>${icon('wheel')} คนขับที่รับผิดชอบ</h3></div>
-              ${d ? `<div class="row" style="gap:14px">${d.photo ? `<span class="avatar lg" style="overflow:hidden;padding:0">${UI.img(d.photo, d.name)}</span>` : UI.avatar(d.name, 'lg')}<div><b style="font-family:var(--font-display);font-size:1.05rem">${esc(d.name)}</b><div class="hint">พนักงานขับรถ</div>${d.phone ? `<a class="btn btn-gold btn-sm" style="margin-top:8px" href="tel:${esc(d.phone)}">${icon('phone')} ${esc(d.phone)}</a>` : ''}</div></div>${d.note ? `<p class="hint" style="margin-top:10px">${esc(d.note)}</p>` : ''}` : UI.empty('ยังไม่ระบุคนขับ', 'user')}</div>
+              ${d ? `<div class="row" style="gap:14px">${d.photo ? `<span class="avatar lg" style="overflow:hidden;padding:0">${UI.img(d.photo, d.name)}</span>` : UI.avatar(d.name, 'lg')}<div><b style="font-family:var(--font-display);font-size:1.05rem">${esc(d.name)}</b><div class="hint">พนักงานขับรถ</div>${d.phone ? `<a class="btn btn-gold btn-sm" style="margin-top:8px" href="tel:${esc(d.phone)}">${icon('phone')} ${esc(fmt.phone(d.phone))}</a>` : ''}</div></div>${d.note ? `<p class="hint" style="margin-top:10px">${esc(d.note)}</p>` : ''}` : UI.empty('ยังไม่ระบุคนขับ', 'user')}</div>
             ${(() => { const r = S.db.requests.find(x => (x.assignments || []).some(a => a.vehicleId === v.id && a.status === 'ontrip')); if (!r) return ''; const a = r.assignments.find(x => x.vehicleId === v.id);
               return `<div class="card now-trip"><div class="card-head"><h3>${icon('navigation')} ภารกิจตอนนี้</h3>${C.statusPill(r)}</div>
                 <dl class="kv"><dt>ปลายทาง</dt><dd>${(r.destinations || []).map(x => esc(x.name) + (x.province ? ` <small>${esc(x.province)}</small>` : '')).join('<br>') || esc(S.destName(r))}</dd><dt>ภารกิจ</dt><dd>${esc(r.purpose || '-')}${r.project ? ` <small>(${esc(r.project)})</small>` : ''}</dd>
@@ -754,7 +754,7 @@
           ${r.passengerNames ? `<dt>รายชื่อ</dt><dd style="white-space:pre-line">${esc(r.passengerNames)}</dd>` : ''}
           <dt>จุดนัดขึ้นรถ</dt><dd>${esc(r.pickup || '-')}</dd>
           <dt>ผู้ขอใช้รถ</dt><dd>${esc(r.requester.name)} <small class="muted">· ${esc(r.requester.dept || '')}</small></dd>
-          <dt>เบอร์ติดต่อ</dt><dd>${r.contactPhone ? `<a class="link" href="tel:${esc(r.contactPhone)}">${esc(r.contactPhone)}</a>` : '-'}</dd>
+          <dt>เบอร์ติดต่อ</dt><dd>${r.contactPhone ? `<a class="link" href="tel:${esc(r.contactPhone)}">${esc(fmt.phone(r.contactPhone))}</a>` : '-'}</dd>
           ${r.note ? `<dt>หมายเหตุ</dt><dd>${esc(r.note)}</dd>` : ''}
         </dl>
         ${docsOnLeft ? '' : `<div class="divider"></div><div class="label">${icon('paperclip')} บันทึกข้อความขออนุญาตใช้รถ</div>
@@ -796,7 +796,7 @@
         </div>
         <div class="grid2">
           <div class="field"><label>จุดขึ้นรถ</label><input name="pickup" value="${esc(r.pickup || '')}"></div>
-          <div class="field"><label>เบอร์ติดต่อระหว่างเดินทาง</label><input type="tel" name="contactPhone" value="${esc(r.contactPhone || '')}"></div>
+          <div class="field"><label>เบอร์ติดต่อระหว่างเดินทาง</label><input type="tel" name="contactPhone" value="${esc(fmt.phone(r.contactPhone || ''))}"></div>
           <div class="field full"><label>รายชื่อผู้เดินทาง</label><textarea name="passengerNames" rows="2">${esc(r.passengerNames || '')}</textarea></div>
           <div class="field full"><label>หมายเหตุ</label><textarea name="note" rows="2">${esc(r.note || '')}</textarea></div>
           <div class="field full"><label>เหตุผลที่ขอแก้ไข <b class="req">*</b></label><textarea name="reason" rows="2" required placeholder="เช่น ผู้จัดงานเลื่อนเวลา / จำนวนนักเรียนเพิ่ม"></textarea></div>
@@ -936,11 +936,11 @@
             <div class="ct">${c.email ? `<a href="mailto:${esc(c.email)}">${icon('mail')} ${esc(c.email)}</a>` : ''}</div>
           </div>`).join('')}</div>`).join('')}</div>
         <h3 class="ct-h">${icon('wheel')} พนักงานขับรถ</h3>
-        ${inn() ? `<div class="veh-grid drv-grid">${S.db.drivers.filter(d => d.active !== false && (!d.standby || d.dorm)).map(d => `<div class="person" style="width:auto"><div class="ph">${d.photo ? UI.img(d.photo, d.name) : icon('user')}</div><b class="pn"><span class="nw fitw">${esc(d.name)}</span></b><div class="pos"><span class="nw">${d.standby ? 'ครู · คนขับสำรอง' : 'พนักงานขับรถ'}</span>${d.standby ? '' : ` · ${S.db.vehicles.filter(v => v.driverId === d.id).map(v => `<span class="nw">${esc(v.name)}</span>`).join(', ') || '-'}`}</div>${(() => { const t = [...(d.dorm ? [['dorm', 'คนขับหอพัก · ฉุกเฉิน']] : []), ...(Pages._dutyTags ? Pages._dutyTags(d.id).map(x => ['duty', x]) : [])]; return t.length ? `<div class="drv-tags">${t.map(([k, x]) => `<span class="dt-tag ${k}">${esc(x)}</span>`).join('')}</div>` : ''; })()}<div class="ct">${d.phone ? `<a href="tel:${esc(d.phone)}">${icon('phone')} ${esc(d.phone)}</a>` : ''}</div></div>`).join('')}</div>` : `<div class="note-box navy">${icon('lock')}<div>เข้าสู่ระบบเพื่อดูรายชื่อและเบอร์โทรพนักงานขับรถ</div></div>`}
+        ${inn() ? `<div class="veh-grid drv-grid">${S.db.drivers.filter(d => d.active !== false && (!d.standby || d.dorm)).map(d => `<div class="person" style="width:auto"><div class="ph">${d.photo ? UI.img(d.photo, d.name) : icon('user')}</div><b class="pn"><span class="nw fitw">${esc(d.name)}</span></b><div class="pos"><span class="nw">${d.standby ? 'ครู · คนขับสำรอง' : 'พนักงานขับรถ'}</span>${d.standby ? '' : ` · ${S.db.vehicles.filter(v => v.driverId === d.id).map(v => `<span class="nw">${esc(v.name)}</span>`).join(', ') || '-'}`}</div>${(() => { const t = [...(d.dorm ? [['dorm', 'คนขับหอพัก · ฉุกเฉิน']] : []), ...(Pages._dutyTags ? Pages._dutyTags(d.id).map(x => ['duty', x]) : [])]; return t.length ? `<div class="drv-tags">${t.map(([k, x]) => `<span class="dt-tag ${k}">${esc(x)}</span>`).join('')}</div>` : ''; })()}<div class="ct">${d.phone ? `<a href="tel:${esc(d.phone)}">${icon('phone')} ${esc(fmt.phone(d.phone))}</a>` : ''}</div></div>`).join('')}</div>` : `<div class="note-box navy">${icon('lock')}<div>เข้าสู่ระบบเพื่อดูรายชื่อและเบอร์โทรพนักงานขับรถ</div></div>`}
         <h3 class="ct-h">${icon('phone')} ช่องทางติดต่อ</h3>
         <div class="ct-list">
           ${s.contactRoom ? `<div class="ct-row"><span class="ci">${icon('pin')}</span><span><small>ห้องทำงาน</small><b>${esc(s.contactRoom)}</b></span></div>` : ''}
-          ${s.contactPhone ? `<a class="ct-row" href="tel:${esc(s.contactPhone)}"><span class="ci">${icon('phone')}</span><span><small>โทรศัพท์${s.contactName ? ` · ${esc(s.contactName)}` : ''}</small><b>${esc(s.contactPhone)}</b></span></a>` : ''}
+          ${s.contactPhone ? `<a class="ct-row" href="tel:${esc(s.contactPhone)}"><span class="ci">${icon('phone')}</span><span><small>โทรศัพท์${s.contactName ? ` · ${esc(s.contactName)}` : ''}</small><b>${esc(fmt.phone(s.contactPhone))}</b></span></a>` : ''}
           ${s.contactEmail ? `<a class="ct-row" href="mailto:${esc(s.contactEmail)}"><span class="ci">${icon('mail')}</span><span><small>Gmail</small><b>${esc(s.contactEmail)}</b></span></a>` : s.contactLine ? `<div class="ct-row"><span class="ci">${icon('mail')}</span><span><small>ช่องทางอื่น</small><b>${esc(s.contactLine)}</b></span></div>` : ''}
           ${!s.contactPhone && !s.contactEmail && !s.contactLine && !s.contactRoom ? `<div class="ct-row"><span class="hint">(รอข้อมูล)</span></div>` : ''}
         </div>

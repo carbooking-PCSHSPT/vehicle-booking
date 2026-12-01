@@ -304,11 +304,11 @@ const C = (() => {
       return `<div class="assign">
         <div class="assign-top"><b>${icon(kindIcon(v.kind))}${esc(v.name || '—')} <small class="muted" style="font-weight:400">${esc(v.plate || '')} · ${v.seats || 0} ที่นั่ง</small></b><span class="pill tone-${a.status === 'ontrip' ? 'live pulse' : a.status === 'returned' ? 'done' : 'ok'}">${S().ASSIGN[a.status]}</span></div>
         <div class="row" style="gap:16px;font-size:.88rem">
-          <span>${icon('wheel')} ${d ? esc(d.name) : 'ยังไม่ระบุคนขับ'}${d && d.phone ? ` · <a class="link" href="tel:${esc(d.phone)}">${esc(d.phone)}</a>` : ''}</span>
+          <span>${icon('wheel')} ${d ? esc(d.name) : 'ยังไม่ระบุคนขับ'}${d && d.phone ? ` · <a class="link" href="tel:${esc(d.phone)}">${esc(fmt.phone(d.phone))}</a>` : ''}</span>
           ${a.departedAt ? `<span class="muted">ออก ${fmt.when(a.departedAt)}</span>` : ''}${a.returnedAt ? `<span class="muted">กลับ ${fmt.when(a.returnedAt)}</span>` : ''}
           ${km != null ? `<span class="muted">${icon('gauge')} ${fmt.num(km)} กม. (ไมล์ ${fmt.num(a.odoStart)} → ${fmt.num(a.odoEnd)})</span>` : ''}
         </div>
-        ${['approved', 'ontrip'].includes(r.status) && a.status !== 'returned' && d && telOf(d.phone) ? `<a class="btn btn-ok as-call" href="tel:${esc(telOf(d.phone))}">${icon('phone')} โทรหาคนขับ ${esc(firstName(d.name))} · ${esc(d.phone)}</a>` : ''}
+        ${['approved', 'ontrip'].includes(r.status) && a.status !== 'returned' && d && telOf(d.phone) ? `<a class="btn btn-ok as-call" href="tel:${esc(telOf(d.phone))}">${icon('phone')} โทรหาคนขับ ${esc(firstName(d.name))} · ${esc(fmt.phone(d.phone))}</a>` : ''}
         ${a.note ? `<div class="note">${icon('info')} ${esc(a.note)}</div>` : ''}
         ${a.paxSign ? (a.paxSign.has ? `<div class="ps-show">${icon('edit')}<span>ครูผู้ร่วมเดินทางลงชื่อยืนยันกลับถึง <b>${esc(a.paxSign.name)}</b> <small>${fmt.dt(a.paxSign.at)}</small></span>${a.paxSign.img ? `<img src="${a.paxSign.img}" alt="ลายเซ็นครู">` : ''}</div>` : `<div class="ps-show none">${icon('info')}<span>${a.paxSign.drop ? `ไปส่ง ครูไม่ได้กลับด้วย${a.paxSign.place ? ` · ส่งที่ ${esc(a.paxSign.place)}` : ''}` : 'ไม่มีครูไปด้วย'} <small>${fmt.dt(a.paxSign.at)}</small></span></div>`) : ''}
       </div>`;
@@ -719,6 +719,10 @@ const App = (() => {
   // ───────── แถบเมนู ─────────
   function navHTML(path) {
     const me = Store.me, inn = Store.authState === 'in';
+    // ตัวเลือกมุมมองหน้าจอ: เฉพาะแอดมิน · ผู้ใช้ทั่วไปกลับเป็นอัตโนมัติเสมอ (กันล็อกค้าง)
+    const vmAdm = !!(inn && me && Store.isAdmin(me));
+    document.documentElement.classList.toggle('vm-adm', vmAdm);
+    if (!vmAdm && ViewMode.get() !== 'auto') ViewMode.set('auto');
     const act = p => (p === '/' ? path === '/' : path.startsWith(p)) ? 'active' : '';
     const back = Store.isBack(me), drv = Store.isDriver(me), onlyDriver = Store.isOnlyDriver(me);
     // แสดงเฉพาะรายการใหม่ + งานที่ยังต้องทำ (อ่านแล้ว = หายไป)
@@ -767,7 +771,7 @@ const App = (() => {
               <button class="dd-item" data-feedback><span class="dd-ic">${icon('send')}</span><span><strong>แจ้งปัญหา / ข้อเสนอแนะ</strong></span></button>
               <div class="dd-sep"></div>
               ${ViewMode.pickerHTML()}
-              <div class="dd-sep"></div>
+              <div class="dd-sep vm-sep"></div>
               <button class="dd-item" data-logout><span class="dd-ic">${icon('logout')}</span><span><strong>ออกจากระบบ</strong></span></button>
             </div>
           </div>` : `<a class="btn btn-primary btn-sm" href="#/login">${icon('login')}<span>เข้าสู่ระบบ</span></a>`}</div>

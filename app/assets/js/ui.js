@@ -9,6 +9,8 @@ const UI = (() => {
   const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 
   const fmt = {
+    // เบอร์โทรรูปแบบเดียวกันทั้งระบบ: 08x-xxx-xxxx · 02-xxx-xxxx
+    phone: p => { const d = String(p || '').replace(/[^0-9]/g, ''); return d.length === 10 ? d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6) : d.length === 9 ? d.slice(0, 2) + '-' + d.slice(2, 5) + '-' + d.slice(5) : String(p || ''); },
     date: d => d ? new Date(d).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) : '-',
     dateLong: d => d ? new Date(d).toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '-',
     dateMid: d => d ? new Date(d).toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' }) : '-',

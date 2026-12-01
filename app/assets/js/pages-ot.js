@@ -164,12 +164,12 @@
     const tel = p => String(p || '').replace(/[^0-9+]/g, '');
     const one = x => `<div class="dy-row"><div class="dy-ic">${icon('clock')}</div>
         <div class="dy-main"><small>${x.label}</small><b>${esc(x.d.name)}</b></div>
-        ${x.d.phone ? `<a class="btn btn-primary dy-call" href="tel:${esc(tel(x.d.phone))}">${icon('phone')} โทร ${esc(x.d.phone)}</a>` : ''}</div>`;
+        ${x.d.phone ? `<a class="btn btn-primary dy-call" href="tel:${esc(tel(x.d.phone))}">${icon('phone')} โทร ${esc(fmt.phone(x.d.phone))}</a>` : ''}</div>`;
     // คนขับหอพักทุกคนรวมในการ์ดเดียว: หัวการ์ดครั้งเดียว · แถวชื่อ + ปุ่มโทร
     const dorms = rows.filter(x => x.dorm);
     const dormBox = dorms.length ? `<div class="dy-row dorm dy-grp">
-        <div class="dy-head"><div class="dy-ic">${icon('alert')}</div><div class="dy-main"><b>${dorms[0].label}</b><span>นำส่งผู้ป่วย${dorms.length > 1 ? ' · โทรคนใดก็ได้ ไม่ติดโทรอีกคน' : ''}</span></div></div>
-        ${dorms.map(x => `<div class="dy-p"><b>${esc(x.d.name)}</b>${x.d.phone ? `<a class="btn btn-danger btn-sm" href="tel:${esc(tel(x.d.phone))}">${icon('phone')} ${esc(x.d.phone)}</a>` : ''}</div>`).join('')}
+        <div class="dy-head"><div class="dy-ic">${icon('alert')}</div><div class="dy-main"><b>${dorms[0].label}</b></div></div>
+        ${dorms.map(x => `<div class="dy-p"><b>${esc(x.d.name)}</b>${x.d.phone ? `<a class="btn btn-danger btn-sm" href="tel:${esc(tel(x.d.phone))}">${icon('phone')} ${esc(fmt.phone(x.d.phone))}</a>` : ''}</div>`).join('')}
       </div>` : '';
     return `<div class="duty-card reveal">
       ${rows.filter(x => !x.dorm && !x.sun).map(one).join('')}${dormBox}${rows.filter(x => x.sun).map(one).join('')}
