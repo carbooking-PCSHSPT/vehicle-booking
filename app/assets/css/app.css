@@ -2566,3 +2566,7 @@ html.fs-2 { font-size: 131.25%; }
 .lead-rule > .i { width: 22px; height: 22px; flex: none; color: #b45309; margin-top: 2px; }
 .lead-rule b { color: #8a4b00; } .lead-rule > div > b { display: block; font: 600 1rem var(--font-display); }
 .lead-rule small { display: block; color: var(--ink); font-size: .86rem; line-height: 1.55; margin-top: 2px; }
+/* เปิดจากแอปแชต: กล่องบอกให้เปิดในเบราว์เซอร์ก่อนเข้าสู่ระบบด้วย Google */
+.inapp-box { text-align: left; }
+.inapp-box small { display: block; margin-top: 4px; line-height: 1.5; }
+.inapp-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

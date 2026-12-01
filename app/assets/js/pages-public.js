@@ -119,6 +119,13 @@
           <h1>เข้าสู่ระบบ</h1>
           <p>ครูและบุคลากร: ใช้อีเมล <b>@${esc(S.DOMAINS[0])}</b></p>
           ${S.authError ? `<div class="note-box red" style="margin-top:16px">${icon('alert')}<div>${esc(S.authError)}</div></div>` : ''}
+          ${window.__inApp && !S.LOCAL ? (() => {
+            // เปิดอยู่ในเบราว์เซอร์ของแอปแชต → Google ไม่ให้เข้าสู่ระบบ · พาไปเปิดใน Chrome/Safari
+            const url = location.origin + location.pathname, android = /Android/i.test(navigator.userAgent);
+            const intent = `intent://${location.host}${location.pathname}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(url)};end`;
+            return `<div class="note-box warn-y inapp-box" style="margin-top:18px">${icon('alert')}<div><b>กรุณาเปิดในเบราว์เซอร์ก่อนเข้าสู่ระบบด้วย Google</b><small>Google ไม่อนุญาตให้เข้าสู่ระบบในหน้าต่างของ LINE / Facebook · กด <b>⋮</b> หรือ <b>⋯</b> มุมจอ → <b>เปิดในเบราว์เซอร์</b> (Chrome / Safari)</small>
+              <div class="inapp-acts">${android ? `<a class="btn btn-primary btn-sm" href="${esc(intent)}">${icon('globe')} เปิดใน Chrome</a>` : ''}<button type="button" class="btn btn-ghost btn-sm" data-copyurl="${esc(url)}">${icon('copy')} คัดลอกลิงก์</button></div></div></div>`;
+          })() : ''}
           <div style="margin-top:22px"><button class="btn btn-ghost gbtn" id="gBtn">${icon('google')} เข้าสู่ระบบด้วย Google</button></div>
           ${S.LOCAL ? `<div class="demo-accts" id="demoG" hidden>${demoGoogle.map(u => `<button data-em="${esc(u.email)}">${UI.avatar(u.name)}<span><b>${esc(u.name)}</b><small>${esc(u.email)} · ${(u.roles || []).map(r => S.ROLES[r]).join(', ')}</small></span></button>`).join('')}</div>` : ''}
           <div class="or">หรือ สำหรับแอดมิน / พนักงานขับรถ</div>
@@ -135,11 +142,13 @@
         const after = () => App.go(next || '#/');
         $('#gBtn', root).addEventListener('click', e => {
           if (S.LOCAL) { $('#demoG', root).hidden = !$('#demoG', root).hidden; return; }
+          if (window.__inApp) { UI.toast('เปิดในเบราว์เซอร์ (Chrome / Safari) ก่อน แล้วค่อยกดเข้าสู่ระบบด้วย Google — ดูกล่องสีเหลือง', 'error'); const b = $('.inapp-box', root); if (b) b.scrollIntoView({ block: 'center' }); return; }
           UI.busy(e.currentTarget, () => S.loginGoogle()).then(after).catch(() => {});
         });
         root.addEventListener('click', e => {
           const b = e.target.closest('[data-em]'); if (b) UI.busy(b, () => S.loginGoogle(b.dataset.em)).then(after).catch(() => {});
           const eye = e.target.closest('[data-eye]'); if (eye) { const i = eye.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; }
+          const cp = e.target.closest('[data-copyurl]'); if (cp) { const t = cp.dataset.copyurl; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => UI.toast('คัดลอกลิงก์แล้ว — วางในช่องที่อยู่ของ Chrome / Safari')).catch(() => window.prompt('คัดลอกลิงก์นี้ไปเปิดใน Chrome / Safari', t)); }
         });
         $('#uForm', root).addEventListener('submit', e => {
           e.preventDefault();
