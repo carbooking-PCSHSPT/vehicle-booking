@@ -2610,3 +2610,9 @@ html:not(.vm-adm) .vm-pick, html:not(.vm-adm) .vm-sep { display: none !important
 .dh-exp .nx-none { flex: none; min-height: 38px; padding: 4px 16px; border-radius: 12px; border: 1px solid #e3c98a; background: #fff; color: #7a5a12; font: 600 .9rem var(--font-display); cursor: pointer; text-decoration: none; }
 .dh-exp .nx-all { margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; justify-self: start; min-height: 40px; padding: 6px 14px; border-radius: 12px; border: 0; background: #f6e7bf; color: #6b4e0e; font: 600 .9rem var(--font-display); cursor: pointer; text-decoration: none; }
 .dh-exp .nx-all .i { width: 16px; height: 16px; }
+/* แอดมินบันทึกแทน: รถกลับถึงแล้ว (คนขับลืมกด) */
+.qret-mini { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 3px 10px; border-radius: 999px; border: 1px solid #9fd8b8; background: #e9f7ef; color: #0f6b3c; font: 600 .78rem var(--font-display); cursor: pointer; vertical-align: middle; }
+.qret-mini .i { width: 13px; height: 13px; }
+.alert-wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.alert-wrap .qret { white-space: nowrap; }
+.lt640 .alert-wrap { grid-template-columns: 1fr; }
