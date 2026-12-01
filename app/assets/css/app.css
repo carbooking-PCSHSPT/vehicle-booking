@@ -2570,3 +2570,10 @@ html.fs-2 { font-size: 131.25%; }
 .inapp-box { text-align: left; }
 .inapp-box small { display: block; margin-top: 4px; line-height: 1.5; }
 .inapp-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+/* ปุ่มโทรหาคนขับ (คำขอที่อนุมัติแล้ว – จนกลับถึง) */
+.rq-wrap { display: grid; }
+.rq-wrap > .req-card { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.rq-call { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 18px 12px; background: #fff; border: 1px solid var(--line); border-top: 1px dashed var(--line); border-radius: 0 0 20px 20px; }
+.rq-call .btn { min-height: 44px; }
+.as-call { justify-self: start; min-height: 48px; }
+.lt640 .as-call, .lt640 .rq-call .btn { width: 100%; justify-content: center; }

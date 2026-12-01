@@ -30,9 +30,21 @@ const C = (() => {
   // บัตรคำขอแบบรายการ
   // ป้ายลักษณะการเดินทาง (ค้างคืน / ไป-กลับทุกวัน / ไปส่ง-รับอย่างเดียว)
   const tripTagHTML = (r, style = '') => { const t = S().tripTag(r); return t ? `<span class="tag ${t.cls}" ${style ? `style="${style}"` : ''}>${icon(t.icon)}${t.text}</span>` : ''; };
+  // ปุ่มโทรหาคนขับ: ตั้งแต่อนุมัติจนกลับถึง · ปุ่มละคนขับ (รถหลายคัน = หลายปุ่ม)
+  const telOf = p => String(p || '').replace(/[^0-9+]/g, '');
+  function driverCalls(r) {
+    if (!['approved', 'ontrip'].includes(r.status)) return [];
+    return (r.assignments || []).filter(a => a.status !== 'returned').map(a => ({ a, d: S().driver(a.driverId) })).filter(x => x.d && telOf(x.d.phone));
+  }
   function reqCard(r, href) {
     const d = new Date(r.startAt);
     const vs = (r.assignments || []).map(a => vName(a.vehicleId)).join(', ');
+    // คำขอของครูเอง: แถบปุ่มโทรหาคนขับใต้การ์ด (อยู่นอกลิงก์การ์ด กดแล้วโทรทันที)
+    const calls = S().me && r.requester && r.requester.email === S().me.email ? driverCalls(r) : [];
+    if (calls.length) return `<div class="rq-wrap">${reqCard0(r, href, d, vs)}<div class="rq-call">${calls.map(({ a, d: dr }) => `<a class="btn btn-ok btn-sm" href="tel:${esc(telOf(dr.phone))}">${icon('phone')} โทรหาคนขับ ${esc(firstName(dr.name))}${calls.length > 1 ? ` · ${esc(vName(a.vehicleId))}` : ''}</a>`).join('')}</div></div>`;
+    return reqCard0(r, href, d, vs);
+  }
+  function reqCard0(r, href, d, vs) {
     return `
       <a class="req-card st-${r.status}" href="${href}">
         <div class="dt"><b>${d.getDate()}</b><small>${d.toLocaleDateString('th-TH', { month: 'short', year: '2-digit' })}<br>${fmt.time(d)} น.</small></div>
@@ -296,6 +308,7 @@ const C = (() => {
           ${a.departedAt ? `<span class="muted">ออก ${fmt.when(a.departedAt)}</span>` : ''}${a.returnedAt ? `<span class="muted">กลับ ${fmt.when(a.returnedAt)}</span>` : ''}
           ${km != null ? `<span class="muted">${icon('gauge')} ${fmt.num(km)} กม. (ไมล์ ${fmt.num(a.odoStart)} → ${fmt.num(a.odoEnd)})</span>` : ''}
         </div>
+        ${['approved', 'ontrip'].includes(r.status) && a.status !== 'returned' && d && telOf(d.phone) ? `<a class="btn btn-ok as-call" href="tel:${esc(telOf(d.phone))}">${icon('phone')} โทรหาคนขับ ${esc(firstName(d.name))} · ${esc(d.phone)}</a>` : ''}
         ${a.note ? `<div class="note">${icon('info')} ${esc(a.note)}</div>` : ''}
         ${a.paxSign ? (a.paxSign.has ? `<div class="ps-show">${icon('edit')}<span>ครูผู้ร่วมเดินทางลงชื่อยืนยันกลับถึง <b>${esc(a.paxSign.name)}</b> <small>${fmt.dt(a.paxSign.at)}</small></span>${a.paxSign.img ? `<img src="${a.paxSign.img}" alt="ลายเซ็นครู">` : ''}</div>` : `<div class="ps-show none">${icon('info')}<span>ไม่มีครูไปด้วย <small>${fmt.dt(a.paxSign.at)}</small></span></div>`) : ''}
       </div>`;
