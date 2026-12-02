@@ -120,7 +120,10 @@
             <div class="stack">${today.map(r => `<a class="lot-row" href="#/admin/requests/${r.id}">${icon('clock')}<div style="min-width:0"><b>${fmt.time(r.startAt)}–${fmt.when(r.endAt)}</b><small>${esc(S.destName(r))} · ${(r.assignments || []).map(a => esc(C.vName(a.vehicleId))).join(', ') || 'รอจัดรถ'}</small></div>${C.statusPill(r)}</a>`).join('') || UI.empty('วันนี้ไม่มีรายการ', 'calendar')}</div>
           </div>
         </div>`,
-      mount(root) { bindRenew(root); root.addEventListener('click', async e => { const q = e.target.closest('[data-qret]'); if (!q) return; const [rid, i] = q.dataset.qret.split('|'); if (await Pages._quickReturn(rid, +i)) App.render(); }); $('#importBtn', root)?.addEventListener('click', e => UI.busy(e.currentTarget, () => S.importDefaults()).then(() => UI.toast('นำเข้าข้อมูลเริ่มต้นแล้ว')).catch(() => {})); }
+      mount(root) { bindRenew(root);
+        // ซ่อมการผูกบัญชีคนขับ (อีเมลไม่ตรง) ครั้งเดียวต่อการเปิดหลังบ้าน — รอโหลดรายชื่อผู้ใช้ก่อน
+        if (!window.__drvHealed) { window.__drvHealed = 1; setTimeout(() => S.healDriverLinks().then(n => { if (n) UI.toast(`ปรับการผูกบัญชีคนขับ ${n} คนให้ตรงแล้ว`); }).catch(er => console.warn('healDriverLinks', er)), 3000); }
+        root.addEventListener('click', async e => { const q = e.target.closest('[data-qret]'); if (!q) return; const [rid, i] = q.dataset.qret.split('|'); if (await Pages._quickReturn(rid, +i)) App.render(); }); $('#importBtn', root)?.addEventListener('click', e => UI.busy(e.currentTarget, () => S.importDefaults()).then(() => UI.toast('นำเข้าข้อมูลเริ่มต้นแล้ว')).catch(() => {})); }
     };
   };
 

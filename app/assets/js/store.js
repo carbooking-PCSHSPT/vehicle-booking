@@ -930,6 +930,18 @@ const Store = (() => {
     if (d.email !== email) { await A.put('drivers', d.id, { ...d, email, updatedAt: nowISO() }); await syncDriverEmails(d.id, email); }
   }
   // งานที่ออกทันที (ฉุกเฉิน/ซื้อของ/รถขยะ) ด้วยรถที่เอกสารหมดอายุ → บันทึกเตือนในประวัติ (แจ้งแอดมิน)
+  // งานที่คนขับเปิดเอง: ใช้อีเมลบัญชีที่เข้าสู่ระบบ (ตรงกับกฎ Firestore เสมอ แม้ข้อมูลคนขับเก็บอีเมลเดิมไว้) · แอดมินบันทึกแทน = อีเมลในข้อมูลคนขับ
+  const selfEmail = d => (me && !isAdmin(me) ? String(me.email || '').toLowerCase() : String((d && d.email) || ''));
+  // ซ่อมการผูกบัญชีคนขับ: บัญชีที่ผูก driverId ไว้ แต่ข้อมูลคนขับเก็บอีเมลไม่ตรง → ปรับให้ตรง (งานที่จัดแล้วกดออก/ถึงได้)
+  async function healDriverLinks() {
+    if (!isAdmin(me)) return 0;
+    let n = 0;
+    for (const u of db.users.filter(u => u.active !== false && has(u, 'driver') && u.driverId)) {
+      const d = driver(u.driverId);
+      if (d && String(d.email || '').toLowerCase() !== String(u.email).toLowerCase()) { await linkDriver(u.email, d.id); n++; }
+    }
+    return n;
+  }
   const lineNotify = id => { try { if (A && A.notifyLine) A.notifyLine(id); } catch (e) { /* ไม่กระทบการบันทึก */ } };
   const createReq = r => { (r.assignments || []).forEach(a => { if (a.status === 'ontrip') { const dw = docWarn(a.vehicleId); if (dw) r.history.push(H('docwarn', `${(vehicle(a.vehicleId) || {}).name || ''}: ${dw}`)); } }); return A.put('requests', r.id, finishReq(r)).then(() => r); };
   // แก้คำขอที่มีอยู่: ใช้ข้อมูลล่าสุดจากฐานข้อมูลกลางเสมอ (ธุรกรรม) → หลายเครื่องกดพร้อมกันไม่ทับกัน
@@ -1276,11 +1288,11 @@ const Store = (() => {
         destinations: [{ id: uid('pl'), name: hospital, address: '', province: '', lat: null, lng: null, km: 0, mins: 0 }], totalKm: 0, totalMins: 0,
         startAt, endAt, tripType: 'day', onewayDir: '', overnight: false, lodging: '',
         teachers: 1, students: patients, others: 0, passengerNames: '', pickup: 'โรงเรียน', contactPhone: drv.phone || '', note: String(o.note || '').trim(), attachments: [],
-        requester: { email: drv.email || '', name: drv.name, dept: 'งานยานพาหนะ', phone: drv.phone || '' },
+        requester: { email: selfEmail(drv), name: drv.name, dept: 'งานยานพาหนะ', phone: drv.phone || '' },
         status: ret ? 'closed' : 'ontrip', emergency: true, createdBy: me.email,
         medical: { patients, carer, by: me.email, byName: me.name || me.email, backdated: back, adminEntry: admin && (!!o.driverId || !!ret), clash, ack: null },
         decision: { by: me.email, byName: me.name || me.email, at: nowISO(), action: 'approve', note: 'งานฉุกเฉินนำส่งผู้ป่วย — ไม่ต้องขออนุญาตล่วงหน้า' },
-        assignments: [a], driverEmails: drv.email ? [drv.email] : [], expenses: [],
+        assignments: [a], driverEmails: selfEmail(drv) ? [selfEmail(drv)] : [], expenses: [],
         history: [H('medical', `${v.name} · ${hospital} · ผู้ป่วย ${patients} คน · ผู้ดูแล ${carer.name}${back ? ' · บันทึกย้อนหลัง' : ''}${admin && o.driverId ? ` · แอดมินบันทึกแทน (คนขับ ${drv.name})` : ''}${clash.length ? ` · ⚠ อาจกระทบงาน ${clash.join(', ')}` : ''}`), H('depart', v.name)]
       };
       if (ret) { r.history.push(H('return', v.name)); r.closedAt = ret.toISOString(); }
@@ -1293,7 +1305,7 @@ const Store = (() => {
     },
     hospitals: () => (db.settings.hospitals && db.settings.hospitals.length ? db.settings.hospitals : HOSPITALS),
     carers: () => (db.carers || []).filter(c => c && c.name),   // ผู้ดูแลที่ไปด้วยในงานฉุกเฉิน (แอดมินกำหนดในหน้าตั้งค่า)
-    selfTrip, noMemo,
+    selfTrip, noMemo, healDriverLinks,
     // หมวดที่บอกเวลาเสร็จไม่แน่ชัด → แอดมินบอกคนขับว่า "รอที่นั่น" หรือ "ส่งแล้วกลับ รอโทรเรียกไปรับ" (หมายเหตุถึงคนขับเท่านั้น)
     WAIT_CATS: ['finance', 'goods', 'medical', 'guest', 'docs'],
     WAIT_MODES: { stay: 'คนขับรอที่นั่น', call: 'ส่งแล้วกลับ · รอโทรเรียกไปรับ' },
@@ -1331,12 +1343,12 @@ const Store = (() => {
         destinations: [{ id: uid('pl'), name: shop, address: '', province: '', lat: null, lng: null, km: 0, mins: 0 }], totalKm: 0, totalMins: 0,
         startAt, endAt, tripType: 'day', onewayDir: '', overnight: false, lodging: '',
         teachers: 0, students: 0, others: 0, passengerNames: '', pickup: 'โรงเรียน', contactPhone: drv.phone || '', note: String(o.note || '').trim(), attachments: [],
-        requester: { email: drv.email || '', name: drv.name, dept: dept || 'งานยานพาหนะ', phone: drv.phone || '' },
+        requester: { email: selfEmail(drv), name: drv.name, dept: dept || 'งานยานพาหนะ', phone: drv.phone || '' },
         status: 'ontrip', emergency: false, createdBy: me.email,
         supply: { shop, dept, by: me.email, byName: me.name || me.email, backdated: back, adminEntry: admin && !!o.driverId },
         decision: { by: me.email, byName: me.name || me.email, at: nowISO(), action: 'approve', note: 'ออกซื้อ/รับของ — งานประจำ ไม่ต้องขออนุญาตล่วงหน้า' },
         assignments: [{ vehicleId: v.id, driverId: drv.id, note: '', status: 'ontrip', departedAt: startAt, returnedAt: '', odoStart: odoS, odoEnd: null, rated: false, ratingSkipped: true }],
-        driverEmails: drv.email ? [drv.email] : [], expenses: [],
+        driverEmails: selfEmail(drv) ? [selfEmail(drv)] : [], expenses: [],
         history: [H('supply', `${v.name} · ${shop}${dept ? ' · ' + dept : ''}${back ? ' · บันทึกย้อนหลัง' : ''}${admin && o.driverId ? ` · แอดมินบันทึกแทน (คนขับ ${drv.name})` : ''}`), H('depart', v.name)]
       };
       await createReq(r); lineNotify(r.id);
@@ -1364,12 +1376,12 @@ const Store = (() => {
         destinations: [{ id: uid('pl'), name: place, address: '', province: '', lat: null, lng: null, km: 0, mins: 0 }], totalKm: 0, totalMins: 0,
         startAt, endAt: new Date(dep.getTime() + 3 * 36e5).toISOString(), tripType: 'day', onewayDir: '', overnight: false, lodging: '',
         teachers: 0, students: 0, others: 0, passengerNames: '', pickup: 'โรงเรียน', contactPhone: drv.phone || '', note: String(o.note || '').trim(), attachments: [],
-        requester: { email: drv.email || '', name: drv.name, dept: 'งานยานพาหนะ', phone: drv.phone || '' },
+        requester: { email: selfEmail(drv), name: drv.name, dept: 'งานยานพาหนะ', phone: drv.phone || '' },
         status: 'ontrip', emergency: false, createdBy: me.email,
         garbage: { by: me.email, byName: me.name || me.email, backdated: back },
         decision: { by: me.email, byName: me.name || me.email, at: nowISO(), action: 'approve', note: 'รถขนขยะ — งานประจำวัน' },
         assignments: [{ vehicleId: v.id, driverId: drv.id, note: '', status: 'ontrip', departedAt: startAt, returnedAt: '', odoStart: odoS, odoEnd: null, rated: false, ratingSkipped: true }],
-        driverEmails: drv.email ? [drv.email] : [], expenses: [],
+        driverEmails: selfEmail(drv) ? [selfEmail(drv)] : [], expenses: [],
         history: [H('depart', v.name + ' · ทิ้งขยะ' + (back ? ` · บันทึกย้อนหลัง${o.late ? ': ' + String(o.late).trim() : ''}` : ''))]
       };
       await createReq(r);
