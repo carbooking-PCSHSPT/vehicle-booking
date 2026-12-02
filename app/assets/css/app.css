@@ -1212,8 +1212,8 @@ html:not(.lt1060) .cta-tile.t-primary .ct b { font-size: 1.15rem; }
 .dt-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 10px; }
 .dt-row .field input, .dt-row .field select { min-height: 48px; font-size: 1rem; background: var(--paper); }
 .dt-th { display: block; margin-top: 8px; color: var(--navy); font-family: var(--font-display); font-size: .84rem; min-height: 1.2em; }
-.trip-sum { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: var(--navy-50); color: var(--ink-2); font-size: .92rem; }
-.trip-sum .i { margin-top: 3px; color: var(--navy); }
+.trip-sum { display: block; line-height: 1.6; margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: var(--navy-50); color: var(--ink-2); font-size: .92rem; }
+.trip-sum .i { vertical-align: -3px; margin-right: 4px; color: var(--navy); }
 .trip-sum.bad { background: #fef2f2; color: var(--bad); } .trip-sum.bad .i { color: var(--bad); }
 .form-section[data-trip="day"] #rDateF, .form-section[data-trip="oneway"] #rDateF { display: none; }
 .lt1060 .dt-grid { grid-template-columns: 1fr; }
@@ -2630,12 +2630,32 @@ html:not(.vm-adm) .vm-pick, html:not(.vm-adm) .vm-sep { display: none !important
 .jx-r.jx-grp > div { color: #8a5a00; }
 .leg2 { margin-top: 12px; }
 .leg2 .dt-box { background: #f3f8ff; }
-.day-times { margin-top: 12px; border-radius: 14px; border: 1px dashed var(--line); padding: 10px 12px; background: #fbfaf6; }
-.day-times summary { cursor: pointer; display: flex; align-items: center; gap: 6px; color: var(--navy); font: 500 .92rem var(--font-display); list-style: none; }
+.day-times { margin-top: 12px; border-radius: 14px; border: 2px solid #d9dcef; padding: 12px 14px; background: #fff; transition: border-color .15s, background .15s; }
+.day-times:hover { border-color: #aab1dc; }
+.day-times[open], .day-times.has { border-color: #e3b955; background: #fffaf0; }
+.day-times summary { cursor: pointer; display: flex; align-items: center; gap: 12px; color: var(--navy); list-style: none; user-select: none; }
 .day-times summary::-webkit-details-marker { display: none; }
-.day-times summary .i { width: 16px; height: 16px; }
+.dt-sw { flex: none; position: relative; width: 46px; height: 26px; border-radius: 999px; background: #c9cde0; transition: background .15s; }
+.dt-sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: left .15s; }
+.day-times[open] .dt-sw { background: #d4a017; }
+.day-times[open] .dt-sw::after { left: 23px; }
+.dt-st { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.dt-st b { font: 600 .98rem var(--font-display); }
+.dt-st small { color: var(--muted); font-size: .8rem; }
+.dt-st .dt-onx, .day-times[open] .dt-st .dt-off { display: none; }
+.day-times[open] .dt-st .dt-onx { display: block; color: #8a5a00; }
+.dt-cnt { flex: none; padding: 3px 10px; border-radius: 999px; background: #eef0fb; color: var(--navy); font: 500 .8rem var(--font-display); white-space: nowrap; }
+.day-times.has .dt-cnt { background: #d4a017; color: #fff; }
+.dt-mk { font-style: normal; margin-left: 4px; padding: 1px 6px; border-radius: 999px; background: #d4a017; color: #fff; font-size: .7rem; font-weight: 500; }
+.lt640 .day-times summary { flex-wrap: wrap; }
+.lt640 .dt-st { flex: 1 1 calc(100% - 58px); }
+.lt640 .dt-cnt { margin-left: 58px; }
 #dayTimesList { display: grid; gap: 6px; margin-top: 10px; }
 .dt-day { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--line); font-size: .9rem; }
 .dt-day.on { border-color: #e3b955; background: #fff9ea; }
 .dt-day label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
-.dt-day input[type=time] { width: 96px; padding: 4px 6px; }
+.dt-day input[type=time] { width: 124px; padding: 4px 6px; }
+.lt640 .dt-day { grid-template-columns: 1fr 1fr; }
+.lt640 .dt-day > b { grid-column: 1 / -1; }
+.lt640 .dt-day input[type=time] { width: 100%; min-width: 0; }
+.lt640 .dt-day label { min-width: 0; }

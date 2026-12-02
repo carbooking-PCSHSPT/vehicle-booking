@@ -350,7 +350,7 @@
               <div class="field"><label>เวลากลับถึง <b class="req">*</b></label>${timeField('pETime', '17:00')}</div>
             </div></div>
         </div>
-        <details class="day-times" id="dayTimes" hidden><summary>${icon('clock')} บางวันเวลาไม่เท่ากัน? ปรับเวลารายวัน</summary><div id="dayTimesList"></div></details>
+        <details class="day-times" id="dayTimes" hidden><summary><span class="dt-sw" aria-hidden="true"></span><span class="dt-st"><b>บางวันเวลาไม่เท่ากัน? ปรับเวลารายวัน</b><small class="dt-off">แตะเพื่อเปิด · เลือกวันที่เวลาออก/กลับต่างจากปกติ</small><small class="dt-onx">แก้เฉพาะวันที่ต่าง · วันอื่นใช้เวลาปกติ · แตะหัวข้อนี้เพื่อพับ</small></span><span class="dt-cnt" id="dayTimesCnt">ทุกวันเวลาเดียวกัน</span></summary><div id="dayTimesList"></div></details>
         <div class="note-box navy" id="overNote" hidden style="margin-top:12px">${icon('info')}<div><b>รถไม่ได้ค้างคืนกับคณะ?</b> (ไปส่งแล้วกลับโรงเรียน มารับอีกทีวันหลัง) ให้เลือก <b>"ไปส่ง · แล้วไปรับกลับทีหลัง"</b> รถจะได้ว่างให้งานอื่นระหว่างนั้น</div></div>
         <div class="field" id="lodgeF" hidden style="margin-top:14px"><label>${icon('moon')} สถานที่พัก (ค้างคืน)</label><input name="lodging" value="${esc(v.lodging || '')}" placeholder="เช่น โรงแรม/ที่พักของหน่วยงานผู้จัด"></div>
         <div class="trip-sum" id="dayInfo"></div>
@@ -474,7 +474,10 @@
       const list = el('dayTimesList'); if (!list) return;
       const days = []; for (let x = UI.dayOf(d); fmt.localDate(x) <= rd && days.length < 60; x.setDate(x.getDate() + 1)) days.push(fmt.localDate(x));
       [...dayOver.keys()].forEach(k => { if (!days.includes(k)) dayOver.delete(k); });
-      list.innerHTML = days.map(k => { const o = dayOver.get(k) || {}; return `<div class="dt-day ${dayOver.has(k) ? 'on' : ''}" data-day="${k}"><b>${esc(UI.dayOf(k).toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' }))}</b><label>ออก <input type="time" data-dt="s" value="${o.s || s}"></label><label>กลับ <input type="time" data-dt="e" value="${o.e || e}"></label></div>`; }).join('');
+      const n = dayOver.size, cnt = el('dayTimesCnt');
+      if (cnt) cnt.textContent = n ? `ปรับแล้ว ${n} วัน` : 'ทุกวันเวลาเดียวกัน';
+      el('dayTimes').classList.toggle('has', n > 0);
+      list.innerHTML = days.map(k => { const o = dayOver.get(k) || {}; return `<div class="dt-day ${dayOver.has(k) ? 'on' : ''}" data-day="${k}"><b>${esc(UI.dayOf(k).toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' }))}${dayOver.has(k) ? ' <i class="dt-mk">ปรับแล้ว</i>' : ''}</b><label>ออก <input type="time" data-dt="s" value="${o.s || s}"></label><label>กลับ <input type="time" data-dt="e" value="${o.e || e}"></label></div>`; }).join('');
     }
     el('dayTimesList').addEventListener('change', ev => {
       const row = ev.target.closest('[data-day]'); if (!row) return;
