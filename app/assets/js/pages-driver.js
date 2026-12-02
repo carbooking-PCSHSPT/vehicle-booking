@@ -499,6 +499,7 @@
           return `<div class="jx">
             ${row('รถ', `<b>${esc(v.name || '-')}</b>${v.plate ? ` · ${esc(v.plate)}` : ''}`)}
             ${row('เวลา', fmt.range(r.startAt, r.endAt))}
+            ${r.group ? row('ชุดงาน', `<b>${esc(C.groupLabel(r))}</b> · ${S.groupOf(r).filter(x => x.id !== r.id).map(x => `${esc(x.group.label)} ${fmt.dayMonth(x.startAt)} ${fmt.time(x.startAt)}`).join(' · ')}`, 'jx-grp') : ''}
             ${r.medical ? row('ผู้ป่วย', `${m.patients || '-'} คน`) + row('ผู้ดูแล', `${esc((m.carer || {}).name || '-')}${(m.carer || {}).phone ? ' · ' + tel(m.carer.phone) : ''}`) : ''}
             ${r.supply && r.supply.dept ? row('ให้', esc(r.supply.dept)) : ''}
             ${own ? '' : row('ขึ้นรถ', `${esc(r.pickup || '-')} · ${S.paxText(r)}`) + row('ผู้ขอ', `${esc(r.requester.name)}${ph ? ' · ' + tel(ph) : ''}`)}
@@ -612,7 +613,7 @@
     const kind = t === 'overnight' ? 'ค้างคืน' : t === 'daily' ? 'ไป-กลับทุกวัน' : t === 'oneway' ? (r.onewayDir === 'pick' ? 'ไปรับ' : r.onewayDir === 'drop' ? 'ไปส่ง' : 'ไปส่ง/ไปรับ') : '';
     return `<a class="dh-row ${tone(j)}" style="--c:${TONE_C[tone(j)]}" href="${jobHref(j)}" data-pop="${r.id}" data-i="${j.i}">
       <span class="dh-t num">${time}</span>
-      <span class="dh-m"><b>${esc(S.destName(r))}</b><small>${multi ? `${nDays(r)} วัน · ${fmt.dayMonth(s)} – ${fmt.dayMonth(e)}` : 'ไป-กลับวันเดียว'}${kind && t !== 'day' ? ` · ${kind}` : ''}</small><small>${icon(kindIcon((S.vehicle(a.vehicleId) || {}).kind))} ${esc(C.vName(a.vehicleId))}</small>${r.waitMode ? `<small class="wait-tag ${r.waitMode}">${esc(S.WAIT_MODES[r.waitMode])}</small>` : ''}</span>
+      <span class="dh-m"><b>${esc(S.destName(r))}</b><small>${r.group ? `<em class="grp-pill">${esc(C.groupLabel(r))}</em>` : multi ? `${nDays(r)} วัน · ${fmt.dayMonth(s)} – ${fmt.dayMonth(e)}` : 'ไป-กลับวันเดียว'}${kind && t !== 'day' && !r.group ? ` · ${kind}` : ''}</small><small>${icon(kindIcon((S.vehicle(a.vehicleId) || {}).kind))} ${esc(C.vName(a.vehicleId))}</small>${r.waitMode ? `<small class="wait-tag ${r.waitMode}">${esc(S.WAIT_MODES[r.waitMode])}</small>` : ''}</span>
       <span class="dh-s"><span class="pill tone-${tone(j) === 'live' ? 'live pulse' : tone(j)}">${S.ASSIGN[a.status]}</span>${icon('chevR')}</span></a>`;
   }
   // ───────── หน้าแรกคนขับ (จอเดียว · ผู้สูงอายุใช้ง่าย): งานที่ต้องทำตอนนี้ + ปุ่มคู่ฉุกเฉิน/ซื้อของ + แถวงานวันนี้ ─────────
@@ -633,7 +634,7 @@
       // สรุปเท่าที่คนขับต้องรู้: ขึ้นรถที่ไหน กี่คน (งานฉุกเฉิน = ผู้ป่วยกี่คน)
       const brief = r.medical ? `ผู้ป่วย ${r.medical.patients || '-'} คน · ผู้ดูแล ${esc((r.medical.carer || {}).name || '-')}` : r.supply ? (r.supply.dept ? `ให้${esc(r.supply.dept)}` : '') : `${icon('pin')} ขึ้นรถ ${esc(r.pickup || '-')} · ${S.paxText(r)}`;
       return `<div class="dh-next dh-next2 ${onTrip ? 'live' : ''}">
-        <a class="dh-next-main" href="${jobHref(next)}" data-pop="${r.id}" data-i="${next.i}"><small>${onTrip ? '● กำลังเดินทางอยู่' : 'งานถัดไป · ' + (relDay(r.startAt) || dShort(r.startAt))}</small><h3>${esc(S.destName(r))}</h3>
+        <a class="dh-next-main" href="${jobHref(next)}" data-pop="${r.id}" data-i="${next.i}"><small>${onTrip ? '● กำลังเดินทางอยู่' : 'งานถัดไป · ' + (relDay(r.startAt) || dShort(r.startAt))}${r.group ? ` · <b class="grp-pill on-dark">${esc(C.groupLabel(r))}</b>` : ''}</small><h3>${esc(S.destName(r))}</h3>
           <p class="dh-line">${fmt.time(r.startAt).replace(' น.', '')} – ${multi ? dShort(r.endAt) + ' ' : ''}${fmt.time(r.endAt)} · ${esc(C.vName(next.a.vehicleId))}</p>${brief ? `<p class="dh-brief">${brief}</p>` : ''}</a>
         ${onTrip ? `<button class="btn btn-ok" data-go="returned" data-r="${r.id}" data-i="${next.i}">${icon('home')} ถึงโรงเรียนแล้ว</button>` : departBtn(r, next.i, 'btn btn-gold')}
         ${!onTrip && now - new Date(r.startAt) >= 36e5 ? `<button class="btn btn-ghost dh-forgot" data-go="returned" data-r="${r.id}" data-i="${next.i}">${icon('home')} ลืมกดออก · ถึงโรงเรียนแล้ว</button>` : ''}

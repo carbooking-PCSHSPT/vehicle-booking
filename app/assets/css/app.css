@@ -2616,3 +2616,26 @@ html:not(.vm-adm) .vm-pick, html:not(.vm-adm) .vm-sep { display: none !important
 .alert-wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .alert-wrap .qret { white-space: nowrap; }
 .lt640 .alert-wrap { grid-template-columns: 1fr; }
+/* งานชุด (ขาส่ง/ขารับ · ไป-กลับทุกวันแยกรายวัน) */
+.tag.grp { background: #fff3d6; color: #8a5a00; }
+.grp-box { margin-bottom: 14px; }
+.grp-box small { color: var(--muted); }
+.grp-list { display: grid; gap: 6px; margin-top: 8px; }
+.grp-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 12px; background: #fff; border: 1px solid var(--line); color: var(--ink); font-size: .9rem; }
+.grp-item.on { border-color: var(--navy); box-shadow: 0 0 0 2px rgba(36, 48, 122, .12); }
+.grp-item b { font-family: var(--font-display); color: var(--navy); white-space: nowrap; }
+.grp-item span { color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grp-pill { font-style: normal; display: inline-block; padding: 1px 8px; border-radius: 999px; background: #fff3d6; color: #8a5a00; font-weight: 600; }
+.grp-pill.on-dark { background: rgba(255, 255, 255, .2); color: #fff; }
+.jx-r.jx-grp > div { color: #8a5a00; }
+.leg2 { margin-top: 12px; }
+.leg2 .dt-box { background: #f3f8ff; }
+.day-times { margin-top: 12px; border-radius: 14px; border: 1px dashed var(--line); padding: 10px 12px; background: #fbfaf6; }
+.day-times summary { cursor: pointer; display: flex; align-items: center; gap: 6px; color: var(--navy); font: 500 .92rem var(--font-display); list-style: none; }
+.day-times summary::-webkit-details-marker { display: none; }
+.day-times summary .i { width: 16px; height: 16px; }
+#dayTimesList { display: grid; gap: 6px; margin-top: 10px; }
+.dt-day { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 10px; background: #fff; border: 1px solid var(--line); font-size: .9rem; }
+.dt-day.on { border-color: #e3b955; background: #fff9ea; }
+.dt-day label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.dt-day input[type=time] { width: 96px; padding: 4px 6px; }

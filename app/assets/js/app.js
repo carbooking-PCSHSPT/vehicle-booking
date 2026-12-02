@@ -29,7 +29,15 @@ const C = (() => {
 
   // บัตรคำขอแบบรายการ
   // ป้ายลักษณะการเดินทาง (ค้างคืน / ไป-กลับทุกวัน / ไปส่ง-รับอย่างเดียว)
-  const tripTagHTML = (r, style = '') => { const t = S().tripTag(r); return t ? `<span class="tag ${t.cls}" ${style ? `style="${style}"` : ''}>${icon(t.icon)}${t.text}</span>` : ''; };
+  const groupLabel = r => r && r.group ? r.group.label + (r.group.kind === 'droppick' ? ` ${r.group.idx}/${r.group.n}` : '') : '';
+  const tripTagHTML = (r, style = '') => { const t = S().tripTag(r); return (t ? `<span class="tag ${t.cls}" ${style ? `style="${style}"` : ''}>${icon(t.icon)}${t.text}</span>` : '') + (r.group ? `<span class="tag grp">${icon('refresh')}${esc(groupLabel(r))}</span>` : ''); };
+  // งานชุดเดียวกัน (ขาส่ง/ขารับ · รายวัน): รายการพร้อมลิงก์ไปแต่ละงาน
+  function groupBox(r, href) {
+    if (!r || !r.group) return '';
+    const list = S().groupOf(r);
+    return `<div class="note-box navy grp-box">${icon('refresh')}<div><b>งานชุดเดียวกัน ${list.length} งาน</b> <small>${r.group.kind === 'droppick' ? 'ขาไปส่ง + ขารับกลับ (รถกลับโรงเรียนระหว่างนั้น)' : 'ไป-กลับทุกวัน แยกเป็นงานรายวัน'}</small>
+      <div class="grp-list">${list.map(x => `<a class="grp-item ${x.id === r.id ? 'on' : ''}" href="${href(x)}"><b>${esc(x.group.label)}</b><span>${fmt.range(x.startAt, x.endAt)}</span>${statusPill(x)}</a>`).join('')}</div></div></div>`;
+  }
   // ปุ่มโทรหาคนขับ: ตั้งแต่อนุมัติจนกลับถึง · ปุ่มละคนขับ (รถหลายคัน = หลายปุ่ม)
   const telOf = p => String(p || '').replace(/[^0-9+]/g, '');
   function driverCalls(r) {
@@ -678,7 +686,7 @@ const C = (() => {
           ${edit ? `<span class="xp-act"><button type="button" class="btn btn-ghost btn-xs" data-xedit="${e.id}">${icon('edit')} แก้ไข</button><button type="button" class="btn btn-ghost btn-xs xp-del" data-xdel="${e.id}">${icon('trash')} ลบ</button></span>` : ''}</div>
       </div></div>`;
   }
-  return { expItem, teacherShort, tripMeta, hasLL, tripModal, gmapPlace, gmapRoute, thDate, downloadMemo, reportCover, reportHead, viewFiles, viewInPage, saveFile, atom, statusPill, stars, reqCard, pass, ticket, bindRail, gantt, parkBoard, board, dayPicker, firstName, lot, history, assignList, lockCard, filePicker, bindFilePicker, vName, vPlate, dName, dPhone, docSlot, mountDocViewer, printMemo, printMemos, printDialog, canMemo, memoSettings, memoHTML, sigEmails };
+  return { groupBox, groupLabel, expItem, teacherShort, tripMeta, hasLL, tripModal, gmapPlace, gmapRoute, thDate, downloadMemo, reportCover, reportHead, viewFiles, viewInPage, saveFile, atom, statusPill, stars, reqCard, pass, ticket, bindRail, gantt, parkBoard, board, dayPicker, firstName, lot, history, assignList, lockCard, filePicker, bindFilePicker, vName, vPlate, dName, dPhone, docSlot, mountDocViewer, printMemo, printMemos, printDialog, canMemo, memoSettings, memoHTML, sigEmails };
 })();
 
 const App = (() => {

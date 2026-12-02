@@ -144,7 +144,8 @@ const Store = (() => {
     day: TRIP.day,
     drop: { label: 'ไปส่งอย่างเดียว', icon: 'arrowUR', hint: 'รถไปส่งคณะแล้วกลับโรงเรียนเลย ไม่รอรับกลับ' },
     pick: { label: 'ไปรับอย่างเดียว', icon: 'arrowDL', hint: 'รถออกไปรับคณะที่ปลายทาง แล้วพากลับโรงเรียน' },
-    overnight: TRIP.overnight, daily: TRIP.daily
+    droppick: { label: 'ไปส่ง · แล้วไปรับกลับทีหลัง', icon: 'refresh', hint: 'รถไปส่งแล้วกลับโรงเรียน ไปรับอีกครั้งวันเดียวกันหรือวันอื่น (คณะค้างคืนแต่รถไม่ค้าง ใช้แบบนี้) — ระบบแยกเป็นงานขาส่ง + ขารับ' },
+    overnight: TRIP.overnight, daily: { ...TRIP.daily, hint: 'ไม่ค้างคืน รถออกและกลับโรงเรียนทุกวัน — ระบบแยกเป็นงานรายวัน ปรับเวลาบางวันได้' }
   };
   const tripUI = r => tripType(r) === 'oneway' ? (r.onewayDir === 'pick' ? 'pick' : 'drop') : tripType(r);
   const tripLabel = r => TRIP_UI[tripUI(r)].label;
@@ -978,6 +979,35 @@ const Store = (() => {
       throw new Error(`ไป${th(day)} ต้องจองภายใน${th(due)} เวลา 12.00 น. — เลยเวลาจองแล้ว กรุณาโทรหาแอดมิน`);
     }
   }
+  // แยกคำขอเป็นหลายงาน: ขาส่ง + ขารับ (droppick) · ไป-กลับทุกวัน = งานรายวัน (เวลาแต่ละวันปรับได้)
+  // คืน { kind, legs: [{ startAt, endAt, tripType, onewayDir, label }] } หรือ null (งานเดียว)
+  const ymdOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  function splitLegs(input, x) {
+    if (input.tripType === 'droppick') {
+      const ps = new Date(input.pickStart), pe = new Date(input.pickEnd);
+      if (isNaN(ps) || isNaN(pe)) throw new Error('กรุณาระบุวันและเวลาขารับกลับ');
+      if (pe <= ps) throw new Error('ขารับกลับ: เวลากลับถึงต้องหลังเวลารถออก');
+      if (ps < new Date(x.endAt)) throw new Error('ขารับกลับต้องออกหลังรถกลับจากขาไปส่ง');
+      return { kind: 'droppick', legs: [
+        { startAt: x.startAt, endAt: x.endAt, tripType: 'oneway', onewayDir: 'drop', label: 'ขาไปส่ง' },
+        { startAt: ps.toISOString(), endAt: pe.toISOString(), tripType: 'oneway', onewayDir: 'pick', label: 'ขารับกลับ' }] };
+    }
+    if (x.tripType === 'daily') {
+      const s0 = new Date(x.startAt), e0 = new Date(x.endAt), hm = d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const over = new Map((input.dayTimes || []).map(t => [t.date, t]));
+      const legs = [];
+      for (const d = startOfDay(s0); d <= e0 && legs.length < 60; d.setDate(d.getDate() + 1)) {
+        const k = ymdOf(d), o = over.get(k) || {};
+        const a = new Date(`${k}T${o.s || hm(s0)}`), b = new Date(`${k}T${o.e || hm(e0)}`);
+        if (!(b > a)) throw new Error(`${d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })}: เวลากลับต้องหลังเวลาออก`);
+        legs.push({ startAt: a.toISOString(), endAt: b.toISOString(), tripType: 'day', onewayDir: '' });
+      }
+      return { kind: 'daily', legs: legs.map((l, i) => ({ ...l, label: `วันที่ ${i + 1}/${legs.length}` })) };
+    }
+    return null;
+  }
+  // งานอื่นในชุดเดียวกัน (เรียงตามลำดับ)
+  const groupOf = r => r && r.group ? db.requests.filter(x => x.group && x.group.id === r.group.id).sort((a, b) => (a.group.idx || 0) - (b.group.idx || 0)) : (r ? [r] : []);
   const checkCat = x => { if (!x.category) throw new Error('กรุณาเลือกหมวดงาน'); if (x.category === 'other' && !x.categoryOther) throw new Error('กรุณาระบุหมวดงาน (อื่น ๆ)'); };
   async function rememberPlaces(dests) {
     for (const d of dests) {
@@ -1082,11 +1112,26 @@ const Store = (() => {
       if (new Date(x.endAt) <= new Date(x.startAt)) throw new Error('เวลากลับต้องหลังเวลาออกเดินทาง');
       if (!isQuickCat(x.category) && !(x.attachments || []).length) throw new Error('กรุณาแนบบันทึกข้อความขออนุญาตใช้รถ');
       // ออกเลขคำขอก่อน เพื่อตั้งชื่อไฟล์บันทึกข้อความใน Drive ด้วยเลขคำขอ (ค้นในโฟลเดอร์ได้ง่าย)
+      const sp = splitLegs(input, x);
       const id = await A.nextId(x.startAt);
       x.attachments = await A.upload(x.attachments, MEMO(id));
-      const r = { id, createdAt: nowISO(), ...x, requester: { email: me.email, name: me.name, dept: me.dept, phone: me.phone }, status: 'pending', emergency: false, createdBy: me.email, history: [H('submit')], decision: null, assignments: [], expenses: [] };
-      await createReq(r); rememberPlaces(x.destinations);
-      return r;
+      const base = { ...x, requester: { email: me.email, name: me.name, dept: me.dept, phone: me.phone }, status: 'pending', emergency: false, createdBy: me.email, decision: null, assignments: [], expenses: [] };
+      if (!sp) {
+        const r = { id, createdAt: nowISO(), ...base, history: [H('submit')] };
+        await createReq(r); rememberPlaces(x.destinations);
+        return r;
+      }
+      // งานชุด: แต่ละขา/วันเป็นคำขอของตัวเอง (คนขับกดออก/ถึงทีละงาน · รถว่างระหว่างขา) ใช้บันทึกข้อความฉบับเดียวกัน
+      const gid = uid('g'), out = [];
+      for (let i = 0; i < sp.legs.length; i++) {
+        const L = sp.legs[i], rid = i ? await A.nextId(L.startAt) : id;
+        const r = { id: rid, createdAt: nowISO(), ...base, startAt: L.startAt, endAt: L.endAt, tripType: L.tripType, onewayDir: L.onewayDir, overnight: false, lodging: '',
+          group: { id: gid, kind: sp.kind, idx: i + 1, n: sp.legs.length, label: L.label }, history: [H('submit', `${L.label} · ชุด ${sp.legs.length} งาน`)] };
+        await createReq(r); out.push(r);
+      }
+      rememberPlaces(x.destinations);
+      out[0].groupIds = out.map(r => r.id);
+      return out[0];
     },
     async updateRequest(id, input) {
       const admin = isAdmin(me);
@@ -1095,6 +1140,7 @@ const Store = (() => {
       const cur = request(id);
       if (!cur) throw new Error('ไม่พบคำขอ');
       if (!canEdit(cur)) throw new Error(EDIT_MSG);
+      if (input.tripType === 'droppick' || (input.tripType === 'daily' && cur.group)) throw new Error('เปลี่ยนเป็นแบบนี้ในคำขอเดิมไม่ได้ — ยกเลิกแล้วส่งคำขอใหม่');
       const x = cleanReqInput(input);
       checkCat(x);
       // แก้ไขคำขอเดิม (เช่น แอดมินส่งกลับให้แก้) ไม่ติดกติกาจองก่อน 12.00 — ตรวจเฉพาะเมื่อเลื่อนวันเดินทางให้เร็วขึ้น
@@ -1245,13 +1291,23 @@ const Store = (() => {
       const id = await A.nextId(x.startAt);
       x.attachments = await A.upload(x.attachments, MEMO(id));
       const r = { id, createdAt: nowISO(), ...x, requester: { email: requester.email || '',name: requester.name, dept: requester.dept || '', phone: requester.phone || '' }, status: 'pending', emergency: true, createdBy: me.email, history: [H('emergency', 'บันทึกโดยแอดมิน (กรณีเร่งด่วน)')], decision: null, assignments: [], expenses: [] };
-      if (assignments && assignments.length) {
-        r.assignments = assignments.map(a => ({ vehicleId: a.vehicleId, driverId: a.driverId || '', note: String(a.note || '').trim(), status: 'assigned', departedAt: '', returnedAt: '', odoStart: null, odoEnd: null, rated: false }));
-        r.status = 'approved'; r.decision = { by: me.email, byName: me.name, at: nowISO(), action: 'approve', note: String(note || '').trim() };
-        r.history.push(H('approve', note));
+      const approve = rr => {
+        if (!(assignments && assignments.length)) return;
+        rr.assignments = assignments.map(a => ({ vehicleId: a.vehicleId, driverId: a.driverId || '', note: String(a.note || '').trim(), status: 'assigned', departedAt: '', returnedAt: '', odoStart: null, odoEnd: null, rated: false }));
+        rr.status = 'approved'; rr.decision = { by: me.email, byName: me.name, at: nowISO(), action: 'approve', note: String(note || '').trim() };
+        rr.history.push(H('approve', note));
+      };
+      const sp = splitLegs(input, x);
+      if (!sp) { approve(r); await createReq(r); rememberPlaces(x.destinations); return r; }
+      const gid = uid('g'), out = [];
+      for (let i = 0; i < sp.legs.length; i++) {
+        const L = sp.legs[i], rid = i ? await A.nextId(L.startAt) : id;
+        const rr = { ...r, id: rid, history: [...r.history.map(h => ({ ...h })), H('submit', `${L.label} · ชุด ${sp.legs.length} งาน`)], startAt: L.startAt, endAt: L.endAt, tripType: L.tripType, onewayDir: L.onewayDir, overnight: false, lodging: '', group: { id: gid, kind: sp.kind, idx: i + 1, n: sp.legs.length, label: L.label } };
+        approve(rr); await createReq(rr); out.push(rr);
       }
-      await createReq(r); rememberPlaces(x.destinations);
-      return r;
+      rememberPlaces(x.destinations);
+      out[0].groupIds = out.map(rr => rr.id);
+      return out[0];
     },
     // ═══ งานฉุกเฉินนำส่งผู้ป่วย: คนขับกดออกเองทันที (ไม่ต้องขอ/อนุมัติ) · บันทึกย้อนหลังได้ 24 ชม. · เกินนั้นแอดมินบันทึกแทน ═══
     // o = { vehicleId, hospital, patients, carer: { name, email }, odoStart, departAt, note } · แอดมินเพิ่ม: driverId, returnAt, odoEnd
@@ -1305,7 +1361,7 @@ const Store = (() => {
     },
     hospitals: () => (db.settings.hospitals && db.settings.hospitals.length ? db.settings.hospitals : HOSPITALS),
     carers: () => (db.carers || []).filter(c => c && c.name),   // ผู้ดูแลที่ไปด้วยในงานฉุกเฉิน (แอดมินกำหนดในหน้าตั้งค่า)
-    selfTrip, noMemo, healDriverLinks,
+    selfTrip, noMemo, healDriverLinks, groupOf,
     // หมวดที่บอกเวลาเสร็จไม่แน่ชัด → แอดมินบอกคนขับว่า "รอที่นั่น" หรือ "ส่งแล้วกลับ รอโทรเรียกไปรับ" (หมายเหตุถึงคนขับเท่านั้น)
     WAIT_CATS: ['finance', 'goods', 'medical', 'guest', 'docs'],
     WAIT_MODES: { stay: 'คนขับรอที่นั่น', call: 'ส่งแล้วกลับ · รอโทรเรียกไปรับ' },

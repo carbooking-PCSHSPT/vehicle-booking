@@ -424,6 +424,7 @@
           <div class="med-grid"><div><small>สถานพยาบาล</small><b>${esc(S.destName(r))}</b></div><div><small>ผู้ป่วย</small><b>${r.medical.patients} คน</b></div><div><small>ผู้ดูแลที่ไปด้วย</small><b>${esc((r.medical.carer || {}).name || '-')}</b></div><div><small>บันทึกโดย</small><b>${esc(r.medical.byName || r.medical.by)}</b></div></div>
           ${r.medical.backdated ? `<p class="hint" style="margin-top:8px">${icon('clock')} บันทึกย้อนหลัง (คนขับลืมกดตอนออก)</p>` : ''}${(r.medical.clash || []).length ? `<div class="note-box warn-y" style="margin-top:10px">${icon('alert')}<div>อาจกระทบงานที่จัดไว้: ${r.medical.clash.map(id => `<a class="link" href="#/admin/requests/${id}">${id}</a>`).join(', ')} — ตรวจรถ/คนขับ</div></div>` : ''}
           ${r.medical.ack ? `<p class="hint" style="margin-top:8px">รับทราบโดย ${esc(r.medical.ack.byName)} · ${fmt.dt(r.medical.ack.at)}${r.medical.ack.note ? ` · ${esc(r.medical.ack.note)}` : ''}</p>` : ''}</div>` : ''}
+        ${C.groupBox(r, x => '#/admin/requests/' + x.id)}
         <div style="margin-bottom:18px">${Pages._decisionBox(r)}</div>
         ${canDecide || canReassign ? `
         <div class="req-top">${Pages._requestInfo(r, { hideDocs: true })}</div>
@@ -522,7 +523,20 @@
               if (warn.length && !(await UI.confirm(`<b>โปรดตรวจสอบ:</b><br>• ${warn.join('<br>• ')}<br><br>ต้องการบันทึกต่อหรือไม่?`, { title: 'คำเตือน', ok: 'บันทึกต่อ' }))) return;
             } else if (!note) return UI.toast(action === 'reject' ? 'กรุณาระบุเหตุผลที่ไม่อนุมัติในช่องหมายเหตุ' : 'กรุณาระบุสิ่งที่ต้องการให้แก้ไขในช่องหมายเหตุ', 'error');
             const wm = root.querySelector('[name=waitMode]:checked'), waitMode = wm ? wm.value : undefined;
-            return UI.busy(dec, () => S.decide(r.id, { action, note, assignments, category, categoryOther, waitMode })).then(() => { UI.toast(action === 'approve' ? (canDecide ? 'อนุมัติและมอบหมายรถแล้ว' : 'บันทึกการเปลี่ยนแปลงแล้ว') : action === 'reject' ? 'บันทึกไม่อนุมัติแล้ว' : 'ส่งกลับให้ผู้ขอแก้ไขแล้ว'); App.render(); }).catch(() => {});
+            return UI.busy(dec, () => S.decide(r.id, { action, note, assignments, category, categoryOther, waitMode })).then(async () => {
+              UI.toast(action === 'approve' ? (canDecide ? 'อนุมัติและมอบหมายรถแล้ว' : 'บันทึกการเปลี่ยนแปลงแล้ว') : action === 'reject' ? 'บันทึกไม่อนุมัติแล้ว' : 'ส่งกลับให้ผู้ขอแก้ไขแล้ว');
+              // งานชุด (ขาส่ง/ขารับ · รายวัน): ทำงานที่เหลือในชุดพร้อมกัน ด้วยรถ/คนขับเดียวกัน
+              const sibs = r.group && ['approve', 'reject'].includes(action) ? S.groupOf(r).filter(x => x.id !== r.id && x.status === 'pending') : [];
+              if (sibs.length && await UI.confirm(`${action === 'approve' ? 'อนุมัติ' : 'ไม่อนุมัติ'}งานที่เหลือในชุดเดียวกันด้วยไหม?<br>${sibs.map(x => `• <b>${esc(x.group.label)}</b> · ${x.id} · ${fmt.range(x.startAt, x.endAt)}`).join('<br>')}${action === 'approve' ? '<br><br>ใช้รถและคนขับเดียวกัน (งานที่รถหรือคนขับไม่ว่าง จะข้ามไว้ให้จัดเอง)' : ''}`, { title: `งานชุดเดียวกัน ${sibs.length} งาน`, ok: action === 'approve' ? 'อนุมัติทั้งชุด' : 'ไม่อนุมัติทั้งชุด' })) {
+                const done = [], skip = [];
+                for (const x of sibs) {
+                  if (action === 'approve' && assignments.some(a => S.vehicleConflicts(a.vehicleId, x.startAt, x.endAt, x.id, S.windows(x)).length || (a.driverId && S.driverConflicts(a.driverId, x.startAt, x.endAt, x.id, S.windows(x)).length))) { skip.push(x.id); continue; }
+                  try { await S.decide(x.id, { action, note, assignments, category, categoryOther, waitMode }); done.push(x.id); } catch (er) { skip.push(x.id); }
+                }
+                UI.toast(`ทำแล้ว ${done.length} งาน${skip.length ? ` · ข้าม ${skip.join(', ')} (รถ/คนขับไม่ว่าง — เปิดจัดเอง)` : ''}`, skip.length ? 'error' : undefined);
+              }
+              App.render();
+            }).catch(() => {});
           }
           // แอดมินบันทึกแทนคนขับ: ต้องระบุเหตุผล (บันทึกในประวัติ) · นอกเวลาที่กำหนดต้องยืนยันเพิ่ม
           const go = e.target.closest('[data-go]');
@@ -765,7 +779,7 @@
           const f = UI.formData(form);
           if (!f.reqName.trim()) return UI.toast('กรุณาระบุชื่อผู้ขอใช้รถ', 'error');
           UI.busy(form.querySelector('[type=submit]'), () => S.createEmergency(data, { requester: { email: f.reqEmail, name: f.reqName, dept: f.reqDept, phone: f.reqPhone }, assignments: P ? P.read() : [], note: f.dNote }))
-            .then(r => { UI.toast(r.status === 'approved' ? `บันทึกและอนุมัติ ${r.id} แล้ว — เข้างานของคนขับแล้ว` : `บันทึก ${r.id} แล้ว (รอจัดรถ)`); App.go(`#/admin/requests/${r.id}`); }).catch(() => {});
+            .then(r => { UI.toast((r.groupIds ? `${r.groupIds.length} งาน (${r.groupIds.join(', ')}) · ` : `${r.id} · `) + (r.status === 'approved' ? 'บันทึกและอนุมัติแล้ว — เข้างานของคนขับแล้ว' : 'บันทึกแล้ว (รอจัดรถ)')); App.go(`#/admin/requests/${r.id}`); }).catch(() => {});
         });
       }
     };

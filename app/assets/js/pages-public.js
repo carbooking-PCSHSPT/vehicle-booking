@@ -339,10 +339,23 @@
               <div class="field"><label data-lbl="eTime">เวลากลับถึง <b class="req">*</b></label>${timeField('eTime', v.endAt ? fmt.time(v.endAt) : '16:00')}</div>
             </div><small class="dt-th" id="rTh"></small></div>
         </div>
+        <div class="dt-grid leg2" id="pickLeg" hidden>
+          <div class="dt-box"><div class="dt-head">${icon('arrowDL')} <span>ขารับกลับ · รถออกจากโรงเรียนไปรับ</span></div>
+            <div class="dt-row">
+              <div class="field"><label for="pDate">วันที่ไปรับ <b class="req">*</b></label><input type="date" id="pDate" value=""></div>
+              <div class="field"><label>เวลารถออก <b class="req">*</b></label>${timeField('pSTime', '13:00')}</div>
+            </div><small class="dt-th" id="pTh"></small></div>
+          <div class="dt-box"><div class="dt-head">${icon('home')} <span>ขารับกลับ · กลับถึงโรงเรียนพร้อมคณะ</span></div>
+            <div class="dt-row">
+              <div class="field"><label>เวลากลับถึง <b class="req">*</b></label>${timeField('pETime', '17:00')}</div>
+            </div></div>
+        </div>
+        <details class="day-times" id="dayTimes" hidden><summary>${icon('clock')} บางวันเวลาไม่เท่ากัน? ปรับเวลารายวัน</summary><div id="dayTimesList"></div></details>
+        <div class="note-box navy" id="overNote" hidden style="margin-top:12px">${icon('info')}<div><b>รถไม่ได้ค้างคืนกับคณะ?</b> (ไปส่งแล้วกลับโรงเรียน มารับอีกทีวันหลัง) ให้เลือก <b>"ไปส่ง · แล้วไปรับกลับทีหลัง"</b> รถจะได้ว่างให้งานอื่นระหว่างนั้น</div></div>
         <div class="field" id="lodgeF" hidden style="margin-top:14px"><label>${icon('moon')} สถานที่พัก (ค้างคืน)</label><input name="lodging" value="${esc(v.lodging || '')}" placeholder="เช่น โรงแรม/ที่พักของหน่วยงานผู้จัด"></div>
         <div class="trip-sum" id="dayInfo"></div>
         <div class="note-box warn-y" id="timeWarn" hidden style="margin-top:10px"></div>
-        <div class="note-box navy" id="onewayNote" hidden style="margin-top:12px">${icon('info')}<div><b>ต้องไปรับกลับในภายหลัง?</b> ให้ส่งคำขออีก 1 รายการ เลือก <b>"ไปรับอย่างเดียว"</b> (ใช้ "คัดลอกจากคำขอเดิม" ด้านบนได้ ไม่ต้องกรอกใหม่) เพื่อให้แอดมินจัดรถได้ถูกช่วงเวลา และรถว่างให้งานอื่นระหว่างรอ</div></div>
+        <div class="note-box navy" id="onewayNote" hidden style="margin-top:12px">${icon('info')}<div><b>ต้องไปรับกลับในภายหลังด้วย?</b> เลือก <b>"ไปส่ง · แล้วไปรับกลับทีหลัง"</b> แทน — กรอกครั้งเดียวได้ทั้งขาส่งและขารับ</div></div>
         <div class="note-box navy" id="pickNote" hidden style="margin-top:12px">${icon('info')}<div><b>ไปรับอย่างเดียว:</b> "เวลารถออก" = เวลารถออกจากโรงเรียน (เผื่อเวลาเดินทางให้ถึงจุดรับทัน) · ระบุ<b>เวลานัดรับที่ปลายทาง</b>ในช่องหมายเหตุ</div></div>
         ${!admin ? (() => { const th = d => d.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' }); return `<div class="lead-rule" id="leadHint">${icon('clock')}<div><b>จองก่อน 12.00 น. ของวันก่อนเดินทาง</b><small>เช่น ไปวันที่ 18 ต้องจองภายในวันที่ 17 เวลา 12.00 น. · ตอนนี้จองได้ตั้งแต่วัน<b>${th(minD)}</b> เป็นต้นไป · ด่วนกว่านี้โทรหาแอดมิน</small></div></div>`; })() : ''}</div>
       <div class="form-section"><h3><span class="n">4</span>ผู้เดินทาง</h3>
@@ -397,8 +410,10 @@
       drop: { out: 'รถออกจากโรงเรียน (ไปส่ง)', back: 'รถกลับถึงโรงเรียน (ประมาณ)', sTime: 'เวลาออก', eTime: 'เวลากลับถึง', rDate: 'วันที่กลับ' },
       pick: { out: 'รถออกจากโรงเรียน (ไปรับ)', back: 'กลับถึงโรงเรียนพร้อมคณะ', sTime: 'เวลารถออก', eTime: 'เวลากลับถึง', rDate: 'วันที่กลับ' },
       overnight: { out: 'วันแรก · ออกจากโรงเรียน', back: 'วันสุดท้าย · กลับถึงโรงเรียน', sTime: 'เวลาออก', eTime: 'เวลากลับถึง', rDate: 'วันที่กลับ' },
-      daily: { out: 'วันแรก · ออกทุกวันเวลา', back: 'วันสุดท้าย · กลับทุกวันเวลา', sTime: 'เวลาออก', eTime: 'เวลากลับถึง', rDate: 'วันสุดท้าย' }
+      daily: { out: 'วันแรก · ออกทุกวันเวลา', back: 'วันสุดท้าย · กลับทุกวันเวลา', sTime: 'เวลาออก', eTime: 'เวลากลับถึง', rDate: 'วันสุดท้าย' },
+      droppick: { out: 'ขาไปส่ง · รถออกจากโรงเรียน', back: 'ขาไปส่ง · รถกลับถึงโรงเรียน (ประมาณ)', sTime: 'เวลาออก', eTime: 'เวลากลับถึง', rDate: 'วันที่กลับ', pSTime: 'เวลารถออกไปรับ', pETime: 'เวลากลับถึงพร้อมคณะ' }
     };
+    const dayOver = new Map();   // ไป-กลับทุกวัน: เวลาที่ปรับรายวัน { date → { s, e } }
     const addDays = (ymd, n) => { const d = UI.dayOf(ymd); d.setDate(d.getDate() + n); return fmt.localDate(d); };
     const syncTrip = () => {
       const t = tripOf(), L = LBL[t];
@@ -410,6 +425,8 @@
       if (d) el('rDate').min = multi(t) ? addDays(d, 1) : d;
       el('lodgeF').hidden = t !== 'overnight';
       el('onewayNote').hidden = t !== 'drop'; el('pickNote').hidden = t !== 'pick';
+      el('pickLeg').hidden = t !== 'droppick'; el('dayTimes').hidden = t !== 'daily'; el('overNote').hidden = t !== 'overnight';
+      if (t === 'droppick' && d) { if (!el('pDate').value || el('pDate').value < d) el('pDate').value = d; el('pDate').min = d; }
       const th = el('tripHint'); if (th && S.TRIP_UI[t]) th.textContent = S.TRIP_UI[t].hint;
       el('dayInfo').closest('.form-section').dataset.trip = t;
     };
@@ -428,6 +445,19 @@
       const a = new Date(`${d}T${s}`), b = new Date(`${rd}T${e}`), n = fmt.days(a, b);
       if (multi(t) && n < 2) return bad('ไปหลายวัน — วันกลับต้องเป็นวันถัดไปขึ้นไป');
       if (t === 'daily' && e <= s) return bad('เวลากลับแต่ละวันต้องหลังเวลาออก');
+      if (t === 'daily') drawDayTimes(d, rd, s, e);
+      if (t === 'droppick') {
+        const pd = el('pDate').value, ps = el('pSTime').value, pe = el('pETime').value;
+        el('pTh').textContent = pd ? fmt.dateLong(UI.dayOf(pd)) : '';
+        if (b <= a) return bad('ขาไปส่ง: เวลากลับถึงต้องหลังเวลาออก');
+        if (!pd) return bad('เลือกวันที่ไปรับกลับ');
+        const pa = new Date(`${pd}T${ps}`), pb = new Date(`${pd}T${pe}`);
+        if (pb <= pa) return bad('ขารับกลับ: เวลากลับถึงต้องหลังเวลารถออก');
+        if (pa < b) return bad('ขารับกลับต้องออกหลังรถกลับจากขาไปส่ง');
+        box.className = 'trip-sum';
+        box.innerHTML = `${icon('refresh')} <b>แยกเป็น 2 งาน</b> · ① ไปส่ง ${fmt.dayMonth(a)} ${s}–${e} น. · ② ไปรับ ${fmt.dayMonth(pa)} ${ps}–${pe} น. <span class="muted">(รถกลับโรงเรียนระหว่างนั้น)</span>`;
+        return;
+      }
       if (b <= a) return bad('เวลากลับต้องหลังเวลาออกเดินทาง');
       box.className = 'trip-sum';
       const hrs = fmt.dur(b - a);
@@ -436,9 +466,23 @@
         drop: `${icon('arrowUR')} <b>ไปส่งอย่างเดียว</b> · รถออก ${s} น. กลับถึงโรงเรียนประมาณ ${e} น.`,
         pick: `${icon('arrowDL')} <b>ไปรับอย่างเดียว</b> · รถออก ${s} น. กลับถึงโรงเรียนพร้อมคณะ ${e} น.`,
         overnight: `${icon('moon')} <b>รวม ${n} วัน ค้างคืน ${n - 1} คืน</b> · ออก ${fmt.dayMonth(a)} ${s} น. → กลับ ${fmt.dayMonth(b)} ${e} น.`,
-        daily: `${icon('refresh')} <b>ไป-กลับทุกวัน ${n} วัน</b> (${fmt.dayMonth(a)} – ${fmt.dayMonth(b)}) · ออก ${s} น. กลับ ${e} น. ทุกวัน · ไม่ค้างคืน`
+        daily: `${icon('refresh')} <b>ไป-กลับทุกวัน ${n} วัน</b> (${fmt.dayMonth(a)} – ${fmt.dayMonth(b)}) · ออก ${s} น. กลับ ${e} น. · <b>แยกเป็นงานรายวัน ${n} งาน</b>${dayOver.size ? ` · ปรับเวลา ${dayOver.size} วัน` : ''}`
       }[t];
     };
+    // ไป-กลับทุกวัน: รายการวันพร้อมช่องเวลา (ค่าเริ่ม = เวลาปกติ) · แก้เฉพาะวันที่ต่าง
+    function drawDayTimes(d, rd, s, e) {
+      const list = el('dayTimesList'); if (!list) return;
+      const days = []; for (let x = UI.dayOf(d); fmt.localDate(x) <= rd && days.length < 60; x.setDate(x.getDate() + 1)) days.push(fmt.localDate(x));
+      [...dayOver.keys()].forEach(k => { if (!days.includes(k)) dayOver.delete(k); });
+      list.innerHTML = days.map(k => { const o = dayOver.get(k) || {}; return `<div class="dt-day ${dayOver.has(k) ? 'on' : ''}" data-day="${k}"><b>${esc(UI.dayOf(k).toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' }))}</b><label>ออก <input type="time" data-dt="s" value="${o.s || s}"></label><label>กลับ <input type="time" data-dt="e" value="${o.e || e}"></label></div>`; }).join('');
+    }
+    el('dayTimesList').addEventListener('change', ev => {
+      const row = ev.target.closest('[data-day]'); if (!row) return;
+      const k = row.dataset.day, sv = row.querySelector('[data-dt=s]').value, ev2 = row.querySelector('[data-dt=e]').value;
+      if (sv === el('sTime').value && ev2 === el('eTime').value) dayOver.delete(k); else dayOver.set(k, { s: sv, e: ev2 });
+      drawDays();
+    });
+    ['pDate', 'pSTime', 'pETime'].forEach(id => el(id).addEventListener('change', () => drawDays()));
     ['dDate', 'rDate', 'sTime', 'eTime'].forEach(id => el(id).addEventListener('change', () => {
       if (id === 'dDate') syncTrip();
       // เลือกเวลาออกหลังเวลากลับ (วันเดียวกัน) → เลื่อนเวลากลับให้ +6 ชม. อัตโนมัติ
@@ -448,7 +492,7 @@
     root.addEventListener('click', async e => {
       const b = e.target.closest('[data-tp]'); if (!b) return;
       const id = b.dataset.tp, L = LBL[tripOf()];
-      const v = await pickTime(el(id).value, `${L[id]} · ${L[id === 'sTime' ? 'out' : 'back']}`);
+      const v = await pickTime(el(id).value, id.startsWith('p') ? `ขารับกลับ · ${(LBL.droppick)[id]}` : `${L[id]} · ${L[id === 'sTime' ? 'out' : 'back']}`);
       if (!v || v === el(id).value) return;
       el(id).value = v; syncTimeBtn(root, id);
       el(id).dispatchEvent(new Event('change', { bubbles: true }));
@@ -491,7 +535,10 @@
         if (el('dayInfo').classList.contains('bad')) throw new Error(el('dayInfo').textContent.trim());
         if ((+f.teachers || 0) + (+f.students || 0) + (+f.others || 0) <= 0) throw new Error('กรุณาระบุจำนวนผู้เดินทาง');
         if (!String(f.contactPhone || '').trim()) throw new Error('กรุณาระบุเบอร์ติดต่อ');
-        return { ...f, destinations: dests, totalKm: total.km, totalMins: total.mins, attachments: getFiles() };
+        const t = tripOf(), extra = {};
+        if (t === 'droppick') { const pd = el('pDate').value; extra.pickStart = `${pd}T${el('pSTime').value}`; extra.pickEnd = `${pd}T${el('pETime').value}`; }
+        if (t === 'daily') extra.dayTimes = [...dayOver.entries()].map(([date, o]) => ({ date, s: o.s, e: o.e }));
+        return { ...f, ...extra, destinations: dests, totalKm: total.km, totalMins: total.mins, attachments: getFiles() };
       },
       fill(src) {
         ['purpose', 'project', 'teachers', 'students', 'others', 'passengerNames', 'pickup', 'contactPhone', 'lodging', 'note'].forEach(k => { const el = form.querySelector(`[name=${k}]`); if (el && src[k] != null) el.value = src[k]; });
@@ -508,10 +555,13 @@
     const tm = d => { const x = fmt.time(d); return `<span class="t${oddTime(x) ? ' odd' : ''}">${x} น. <em>${period(x)}</em></span>`; };
     const row = (lbl, d, ic) => `<div class="dc-row"><span class="dc-ic">${icon(ic)}</span><div><small>${lbl}</small><b>${esc(fmt.dateLong(d))}</b></div>${tm(d)}</div>`;
     const days = fmt.days(a, b);
+    const pa = data.pickStart ? new Date(data.pickStart) : null, pb = data.pickEnd ? new Date(data.pickEnd) : null;
     const body = `<div class="dt-confirm">
       <div class="dc-trip">${icon((S.TRIP_UI[t] || S.TRIP_UI.day).icon)} <b>${esc((S.TRIP_UI[t] || S.TRIP_UI.day).label)}</b>${t === 'overnight' ? ` · ${days} วัน ${days - 1} คืน` : t === 'daily' ? ` · ${days} วัน (ออก-กลับ ตามเวลานี้ทุกวัน)` : ''}</div>
       ${row(t === 'daily' ? 'วันแรก · ออกจากโรงเรียน' : 'ออกจากโรงเรียน', a, 'navigation')}
-      ${row(t === 'daily' ? 'วันสุดท้าย · กลับถึงโรงเรียน' : 'กลับถึงโรงเรียน', b, 'home')}
+      ${row(t === 'daily' ? 'วันสุดท้าย · กลับถึงโรงเรียน' : t === 'droppick' ? 'ขาไปส่ง · รถกลับถึงโรงเรียน' : 'กลับถึงโรงเรียน', b, 'home')}
+      ${t === 'droppick' && pa ? row('ขารับกลับ · รถออกไปรับ', pa, 'arrowDL') + row('ขารับกลับ · กลับถึงพร้อมคณะ', pb, 'home') : ''}
+      ${t === 'droppick' || t === 'daily' ? `<div class="note-box navy" style="margin-top:4px">${icon('info')}<div>ระบบจะแยกเป็น <b>${t === 'droppick' ? '2 งาน (ขาไปส่ง + ขารับกลับ)' : `${days} งานรายวัน`}</b> ใช้บันทึกข้อความฉบับนี้ร่วมกัน · คนขับกดออก/ถึงทีละงาน</div></div>` : ''}
       ${oddTime(fmt.time(a)) || oddTime(fmt.time(b)) ? `<div class="note-box warn-y" style="margin-top:4px">${icon('alert')}<div>มีเวลาที่อยู่ช่วง<b>กลางคืน/เช้ามืด</b> — ถ้าตั้งใจเป็นช่วงบ่าย ให้กด "กลับไปแก้" (เช่น บ่ายสี่โมง = 16:00 น.)</div></div>` : ''}
     </div>${confirmDetails(data)}`;
     return UI.modal({ title: 'ตรวจสอบข้อมูลก่อนส่ง', size: 'lg', body, actions: [{ label: 'กลับไปแก้', value: false }, { label: 'ถูกต้อง ส่งคำขอ', kind: 'btn-primary', icon: 'send', value: true }] }).then(v => v === true);
@@ -578,7 +628,7 @@
           // ยืนยันวันเวลาอีกครั้งก่อนส่ง (สำคัญมาก — กันเลือกวัน/เวลาผิด)
           if (!(await confirmDateTime(data))) return;
           UI.busy(btn, () => editing ? S.updateRequest(editing.id, data) : S.submitRequest(data))
-            .then(r => { UI.toast(editing ? 'บันทึกแล้ว' : `ส่งคำขอ ${r.id} แล้ว รอแอดมินตรวจสอบ`); App.go(`#/my/${r.id}`); }).catch(() => {});
+            .then(r => { UI.toast(editing ? 'บันทึกแล้ว' : r.groupIds ? `ส่งคำขอแล้ว ${r.groupIds.length} งาน (${r.groupIds.join(', ')}) รอแอดมินตรวจสอบ` : `ส่งคำขอ ${r.id} แล้ว รอแอดมินตรวจสอบ`); App.go(`#/my/${r.id}`); }).catch(() => {});
         });
       }
     };
@@ -835,6 +885,7 @@
         ${cr ? `<div class="note-box ${crPending ? 'warn-y' : cr.status === 'approved' ? 'green' : 'red'}" style="margin-bottom:14px">${icon(crPending ? 'clock' : cr.status === 'approved' ? 'checkCircle' : 'xCircle')}<div><b>${crPending ? 'ขอแก้ไขข้อมูลแล้ว — รอแอดมินพิจารณา' : cr.status === 'approved' ? 'แอดมินอนุมัติการแก้ไขข้อมูลแล้ว' : 'แอดมินไม่อนุมัติการแก้ไขข้อมูล'}</b> <small class="muted">${fmt.dt(crPending ? cr.at : cr.decidedAt)}</small>${changeDiff(cr)}<div style="margin-top:4px"><b>เหตุผล:</b> ${esc(cr.reason)}</div>${cr.note && !crPending ? `<div><b>แอดมิน:</b> ${esc(cr.note)}</div>` : ''}</div></div>` : ''}
         <div class="page-head"><div><div class="eyebrow">${r.id}${r.emergency ? ' · บันทึกโดยแอดมิน (เร่งด่วน)' : ''}</div><h1>${esc(S.destName(r))}</h1><p>ส่งเมื่อ ${fmt.dt(r.createdAt)}</p></div>
           <div class="row">${C.canMemo(r) && (mine || S.isAdmin(S.me)) ? `<button class="btn btn-primary btn-sm" id="memoPrint">${icon('printer')} พิมพ์บันทึกข้อความ</button><button class="btn btn-ghost btn-sm" id="memoPdf">${icon('download')} ดาวน์โหลด PDF</button>` : ''}${canChange ? `<button class="btn btn-gold btn-sm" id="changeBtn">${icon('edit')} ขอแก้ไขข้อมูล</button>` : ''}${mine ? `<a class="btn btn-ghost btn-sm" href="#/request?copy=${r.id}">${icon('copy')} คัดลอกเป็นคำขอใหม่</a>` : ''}${canEdit ? `<a class="btn btn-primary btn-sm" href="#/request/${r.id}">${icon('edit')} ${r.status === 'revise' ? 'แก้ไขและส่งใหม่' : 'แก้ไข'}</a>` : ''}${canCancel ? `<button class="btn btn-danger btn-sm" id="cancelBtn">${icon('xCircle')} ยกเลิกคำขอ</button>` : ''}</div></div>
+        ${C.groupBox(r, x => '#/my/' + x.id)}
         <div style="margin-bottom:18px">${decisionBox(r)}</div>
         ${mine && r.status === 'pending' ? `<div class="note-box navy edit-hint" style="margin-bottom:18px">${icon('edit')}<div><b>แก้ไขได้ระหว่างรอตรวจสอบ</b> — เปลี่ยนวันเวลา สถานที่ จำนวนคน หรือแนบไฟล์ใหม่ได้ จนกว่าแอดมินจะพิจารณา<div style="margin-top:8px"><a class="btn btn-primary btn-sm" href="#/request/${r.id}">${icon('edit')} แก้ไขคำขอ</a></div></div></div>` : ''}
         ${mine && ['approved'].includes(r.status) && !crPending && !started ? `<p class="hint" style="margin:-8px 0 16px">${icon('info')} อนุมัติแล้ว — ถ้าต้องเปลี่ยนวันเวลา จำนวนคน หรือจุดขึ้นรถ กด <b>ขอแก้ไขข้อมูล</b> แล้วระบุเหตุผล แอดมินจะพิจารณาอีกครั้ง</p>` : ''}
@@ -873,7 +924,14 @@
         });
         $('#cancelBtn', root)?.addEventListener('click', async () => {
           const res = await UI.confirm('ต้องการยกเลิกคำขอใช้รถนี้ใช่ไหม?', { title: 'ยกเลิกคำขอ', ok: 'ยกเลิกคำขอ', danger: true, input: { label: 'เหตุผลที่ยกเลิก', required: true } });
-          if (res && res.value) S.cancelRequest(r.id, res.value).then(() => UI.toast('ยกเลิกคำขอแล้ว')).catch(e => UI.toast(e.message, 'error'));
+          if (!(res && res.value)) return;
+          try { await S.cancelRequest(r.id, res.value); UI.toast('ยกเลิกคำขอแล้ว'); } catch (e) { return UI.toast(e.message, 'error'); }
+          // งานชุด: ยกเลิกงานที่เหลือในชุดด้วยไหม (เฉพาะที่ยังไม่ออกเดินทาง)
+          const sibs = r.group ? S.groupOf(r).filter(x => x.id !== r.id && ['pending', 'revise', 'approved'].includes(x.status) && !(x.assignments || []).some(a => a.status !== 'assigned') && Date.now() < new Date(x.startAt).getTime()) : [];
+          if (sibs.length && await UI.confirm(`ยกเลิกงานที่เหลือในชุดเดียวกันด้วยไหม?<br>${sibs.map(x => `• <b>${esc(x.group.label)}</b> · ${x.id} · ${fmt.range(x.startAt, x.endAt)}`).join('<br>')}`, { title: 'งานชุดเดียวกัน', ok: 'ยกเลิกทั้งชุด', danger: true })) {
+            let n = 0; for (const x of sibs) { try { await S.cancelRequest(x.id, res.value); n++; } catch (e) { /* ข้ามงานที่ยกเลิกไม่ได้ */ } }
+            UI.toast(`ยกเลิกเพิ่มอีก ${n} งานในชุดแล้ว`);
+          }
         });
       }
     };
