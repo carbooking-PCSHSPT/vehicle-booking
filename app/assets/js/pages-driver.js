@@ -215,7 +215,7 @@
     return UI.modal({
       title: `<span class="em-ttl">${icon('alert')} ออกงานฉุกเฉิน · นำส่งผู้ป่วย</span>`, size: 'lg',
       body: `<form id="emF" class="stack em-form">
-        <div class="note-box red">${icon('alert')}<div>ใช้เมื่อ<b>นำส่งผู้ป่วย/ผู้บาดเจ็บกรณีฉุกเฉิน</b>เท่านั้น · ไม่ต้องขออนุญาตล่วงหน้า ระบบแจ้งแอดมินทันที · กลับถึงแล้วให้ผู้ดูแลลงชื่อ</div></div>
+        <div class="note-box red">${icon('alert')}<div>ใช้เมื่อ<b>นำส่งผู้ป่วย/ผู้บาดเจ็บกรณีฉุกเฉิน</b>เท่านั้น · ไม่ต้องขออนุญาตล่วงหน้า ระบบแจ้งแอดมินทันที · กลับถึงแล้วกด "ถึงโรงเรียนแล้ว" ใส่เลขไมล์</div></div>
         ${admin ? `<div class="field"><label>คนขับ <b class="req">*</b></label><select name="driverId"><option value="">— เลือกคนขับ —</option>${drivers.map(d => `<option value="${d.id}" ${d.id === driverId ? 'selected' : ''}>${esc(d.name)}${d.dorm ? ' (หอพัก)' : ''}${d.standby ? ' (สำรอง)' : ''}</option>`).join('')}</select></div>` : ''}
         <div class="field"><label>รถที่ใช้ <b class="req">*</b> <span class="hint">(เลือกคันไหนก็ได้ที่ว่าง)</span></label>
           <select name="vehicleId" class="em-sel">${defV ? '' : '<option value="">— เลือกรถ —</option>'}${vs.map(v => { const busy = onTrip(v.id) && !admin, s = soon(v.id); return `<option value="${v.id}" ${v.id === defV ? 'selected' : ''} ${busy ? 'disabled' : ''}>${esc(v.name)}${v.plate ? ' · ' + esc(v.plate) : ''}${busy ? ' (กำลังเดินทาง)' : s ? ` (${s})` : ''}</option>`; }).join('')}</select></div>
@@ -227,7 +227,7 @@
           <input name="carerOther" class="em-hos-other" placeholder="ชื่อผู้ดูแล *" hidden></div>
         <div class="grid2">
           <div class="field"><label>จำนวนผู้ป่วย <b class="req">*</b></label><div class="em-step"><button type="button" class="icon-btn" data-step="-1" aria-label="ลด">${icon('minus')}</button><input name="patients" type="number" inputmode="numeric" min="1" value="1"><button type="button" class="icon-btn" data-step="1" aria-label="เพิ่ม">${icon('plus')}</button><span>คน</span></div></div>
-          <div class="field"><label>เลขไมล์ตอนออก</label><input name="odoStart" type="number" inputmode="numeric" min="0" placeholder="เลขไมล์"></div>
+          <div class="field"><label>เลขไมล์ตอนออก ${admin ? '<span class="hint">(ไม่บังคับ)</span>' : '<b class="req">*</b>'}</label><input name="odoStart" type="number" inputmode="numeric" min="0" placeholder="ดูจากหน้าปัดรถ"></div>
           <div class="field"><label>เวลาออก</label>${admin ? `<input name="departAt" type="datetime-local" value="${nowL}" max="${nowL}">` : `<label class="check em-late"><input type="checkbox" name="late"> ลืมกดตอนออก (บันทึกย้อนหลัง ไม่เกิน 24 ชม.)</label><input name="departAt" type="datetime-local" value="${nowL}" min="${minL}" max="${nowL}" hidden>`}</div>
           ${admin ? `<div class="field"><label>เวลากลับถึง <span class="hint">(ถ้ากลับแล้ว)</span></label><input name="returnAt" type="datetime-local" max="${nowL}"></div>
           <div class="field"><label>เลขไมล์ตอนกลับ</label><input name="odoEnd" type="number" inputmode="numeric" min="0"></div>` : ''}
@@ -236,8 +236,7 @@
       </form>`,
       onOpen(el) {
         const f = el.querySelector('#emF');
-        const odoOf = () => { const v = f.vehicleId.value; const o = v ? lastOdo(v) : null; f.odoStart.placeholder = o != null ? `ล่าสุด ${fmt.num(o)}` : 'เลขไมล์'; if (o != null && !f.odoStart.dataset.touched) f.odoStart.value = o; };
-        f.odoStart.addEventListener('input', () => { f.odoStart.dataset.touched = 1; });
+        const odoOf = () => { f.odoStart.placeholder = odoPh(f.vehicleId.value); };   // ไม่เติมให้ — ให้ดูหน้าปัดจริง
         f.addEventListener('change', e => {
           if (e.target.name === 'vehicleId') odoOf();
           if (e.target.name === 'hosSel') { const o = e.target.value === '_'; f.hosOther.hidden = !o; if (o) f.hosOther.focus(); }
@@ -252,13 +251,14 @@
         const hs = g('hosSel'), hospital = hs === '_' ? f.hosOther.value.trim() : hs;
         const departAt = admin || (f.late && f.late.checked) ? f.departAt.value : '';
         const cs = f.carerSel.value, c = CR[+cs];
+        if (!(await odoCheck({ start: f.odoStart.value, end: admin && f.returnAt.value ? f.odoEnd.value : null, last: lastOdo(g('vehicleId')), needStart: true, admin }))) return false;
         const carer = cs === '_' ? { name: f.carerOther.value.trim() } : cs.startsWith('n:') ? { name: cs.slice(2) } : cs !== '' && c ? { name: c.name, phone: c.phone, dorm: c.dorm } : { name: '' };
         const r = await S.createMedical({ vehicleId: g('vehicleId'), hospital, patients: f.patients.value, carer, odoStart: f.odoStart.value, departAt, note: f.note.value,
           ...(admin ? { driverId: f.driverId.value, returnAt: f.returnAt.value, odoEnd: f.odoEnd.value } : {}) });
         try { localStorage.setItem('vb-med-v', r.assignments[0].vehicleId); } catch (e) { /* ไม่จำก็ได้ */ }
         return r;
       } }]
-    }).then(r => { if (r) UI.toast(admin ? `บันทึกงานฉุกเฉิน ${r.id} แล้ว` : 'บันทึกออกงานฉุกเฉินแล้ว — แจ้งแอดมินแล้ว · กลับถึงแล้วกด "กลับถึง" และให้ผู้ดูแลลงชื่อ', 'ok'); return r; });
+    }).then(r => { if (r) UI.toast(admin ? `บันทึกงานฉุกเฉิน ${r.id} แล้ว` : 'บันทึกออกงานฉุกเฉินแล้ว — แจ้งแอดมินแล้ว · กลับถึงแล้วกด "ถึงโรงเรียนแล้ว"', 'ok'); return r; });
   };
   // ═══ ออกซื้อ/รับของ: เลือกรถ · ร้าน · ฝ่ายที่สั่ง (ไม่บังคับ) → ออกเลย · กลับถึงไม่ต้องให้ใครลงชื่อ ═══
   Pages._supplyModal = async ({ admin = false, driverId = '' } = {}) => {
@@ -277,7 +277,7 @@
     return UI.modal({
       title: `<span class="sp-ttl">${icon('package')} ออกซื้อ / รับของ</span>`, size: 'lg',
       body: `<form id="spF" class="stack em-form sp-form">
-        <div class="note-box warn-y">${icon('info')}<div>งานประจำของฝ่ายบริการ · <b>ไม่ต้องขอ/รออนุมัติ</b> · กลับถึงแล้วกด "กลับถึง" ได้เลย ไม่ต้องให้ใครเซ็น</div></div>
+        <div class="note-box warn-y">${icon('info')}<div>งานประจำของฝ่ายบริการ · <b>ไม่ต้องขอ/รออนุมัติ</b> · กลับถึงแล้วกด "ถึงโรงเรียนแล้ว" ใส่เลขไมล์ได้เลย</div></div>
         ${admin ? `<div class="field"><label>คนขับ <b class="req">*</b></label><select name="driverId"><option value="">— เลือกคนขับ —</option>${drivers.map(d => `<option value="${d.id}" ${d.id === driverId ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>` : ''}
         <div class="field"><label>รถที่ใช้ <b class="req">*</b></label>
           <select name="vehicleId" class="em-sel">${defV ? '' : '<option value="">— เลือกรถ —</option>'}${vs.map(v => { const busy = onTrip(v.id); return `<option value="${v.id}" ${v.id === defV ? 'selected' : ''} ${busy ? 'disabled' : ''}>${esc(v.name)}${v.plate ? ' · ' + esc(v.plate) : ''}${busy ? ' (กำลังเดินทาง)' : ''}</option>`; }).join('')}</select></div>
@@ -288,14 +288,14 @@
           <select name="deptSel" class="em-sel"><option value="">— ไม่ระบุ —</option>${depts.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}<option value="_">อื่น ๆ (พิมพ์เอง)</option></select>
           <input name="deptOther" class="em-hos-other" placeholder="ชื่อฝ่าย / งาน" hidden></div>
         <div class="grid2">
-          <div class="field"><label>เลขไมล์ตอนออก</label><input name="odoStart" type="number" inputmode="numeric" min="0" placeholder="ไม่บังคับ"></div>
+          <div class="field"><label>เลขไมล์ตอนออก ${admin ? '<span class="hint">(ไม่บังคับ)</span>' : '<b class="req">*</b>'}</label><input name="odoStart" type="number" inputmode="numeric" min="0" placeholder="ดูจากหน้าปัดรถ"></div>
           <div class="field"><label>เวลาออก</label>${admin ? `<input name="departAt" type="datetime-local" value="${nowL}" max="${nowL}">` : `<label class="check em-late"><input type="checkbox" name="late"> ลืมกดตอนออก (บันทึกย้อนหลัง ไม่เกิน 24 ชม.)</label><input name="departAt" type="datetime-local" value="${nowL}" min="${minL}" max="${nowL}" hidden>`}</div>
           <div class="field"><label>หมายเหตุ</label><input name="note" placeholder="เช่น รับพัสดุ / ซื้ออุปกรณ์ทำความสะอาด"></div>
         </div>
       </form>`,
       onOpen(el) {
         const f = el.querySelector('#spF');
-        const odoOf = () => { const v = f.vehicleId.value; const o = v ? lastOdo(v) : null; if (o != null) f.odoStart.placeholder = `ล่าสุด ${fmt.num(o)}`; };
+        const odoOf = () => { f.odoStart.placeholder = odoPh(f.vehicleId.value); };
         f.addEventListener('change', e => {
           if (e.target.name === 'vehicleId') odoOf();
           if (e.target.name === 'shopSel') { const o = e.target.value === '_'; f.shopOther.hidden = !o; if (o) f.shopOther.focus(); }
@@ -309,6 +309,7 @@
         const ss = g('shopSel'), shop = ss === '_' ? f.shopOther.value.trim() : ss;
         const departAt = admin || (f.late && f.late.checked) ? f.departAt.value : '';
         const dept = f.deptSel.value === '_' ? f.deptOther.value.trim() : f.deptSel.value;
+        if (!(await odoCheck({ start: f.odoStart.value, last: lastOdo(g('vehicleId')), needStart: true, admin }))) return false;
         const r = await S.createSupply({ vehicleId: g('vehicleId'), shop, dept, odoStart: f.odoStart.value, departAt, note: f.note.value, ...(admin ? { driverId: f.driverId.value } : {}) });
         try { localStorage.setItem('vb-sup-v', r.assignments[0].vehicleId); localStorage.setItem('vb-sup-shop', shop); } catch (e) { /* ไม่จำก็ได้ */ }
         return r;
@@ -350,11 +351,14 @@
   async function garbageAction(kind, el) {
     const back = kind === 'back', r = back ? S.request(el.dataset.r) : null;
     const v = S.garbageVehicle() || {};
-    const def = back ? '' : (lastOdo(v.id) ?? '');
+    const a0 = back ? r.assignments[0] : null, needS = back && a0.odoStart == null, adm = S.isAdmin(S.me);
+    const req = adm ? ' <span class="hint">(ไม่บังคับ)</span>' : ' <b class="req">*</b>';
     const res = await UI.modal({
       title: back ? `${icon('home')} กลับถึงโรงเรียน` : `${icon('truck')} ออกไปทิ้งขยะ`,
       body: `<div class="stack gb-modal"><p class="gb-q">${back ? 'ยืนยัน <b>กลับถึงโรงเรียน</b> แล้ว?' : `ยืนยัน <b>ออกไปทิ้งขยะ</b> ด้วย${esc(v.name || 'รถขนขยะ')}?`}</p>
-        <div class="field"><label>เลขไมล์ <span class="hint">(ไม่บังคับ)</span></label><input id="gbOdo" type="number" inputmode="numeric" min="0" value="${def}"></div>
+        ${needS ? `<div class="field"><label>เลขไมล์ตอนออก${req}</label><input id="gbOdoS" type="number" inputmode="numeric" min="0" placeholder="${odoPh(v.id)}"></div>` : ''}
+        <div class="field"><label>เลขไมล์${back ? 'ตอนกลับ' : 'ตอนออก'}${req}</label><input id="gbOdo" type="number" inputmode="numeric" min="0" placeholder="${back ? 'ดูจากหน้าปัดรถ' : odoPh(v.id)}"></div>
+        ${back && !needS ? `<p class="hint">ตอนออก ${fmt.num(a0.odoStart)} กม.</p>` : ''}
         <details class="gb-more"><summary>ลืมกด / ไม่มีเน็ต — แก้เวลา</summary>
           <div class="field"><label>เวลา${back ? 'กลับถึง' : 'ออก'}จริง</label><input id="gbAt" type="datetime-local" value="${fmt.local(new Date())}" min="${fmt.local(new Date(Date.now() - 24 * 36e5))}" max="${fmt.local(new Date(Date.now() + 5 * 6e4))}"></div>
           <div class="field"><label>เหตุผล</label><input id="gbLate" list="lateList" placeholder="เช่น ไม่มีอินเทอร์เน็ต / ลืมกด"><datalist id="lateList"><option value="ไม่มีอินเทอร์เน็ต"><option value="ลืมกด"></datalist></div></details></div>`,
@@ -362,7 +366,9 @@
         const at = m.querySelector('#gbAt').value, late = m.querySelector('#gbLate').value.trim(), odo = m.querySelector('#gbOdo').value;
         const moved = at && Math.abs(Date.now() - new Date(at).getTime()) > 15 * 6e4;
         if (moved && !late) { UI.toast('แก้เวลาย้อนหลัง กรุณาใส่เหตุผล', 'error'); return false; }
-        if (back) await S.tripStatus(r.id, 0, 'returned', { odo, at: moved ? at : '', late: moved ? late : '' });
+        const oS = back ? (needS ? m.querySelector('#gbOdoS').value : a0.odoStart) : odo;
+        if (!(await odoCheck({ start: oS, end: back ? odo : null, last: !back || needS ? lastOdo(v.id) : null, needStart: !back || needS, needEnd: back, admin: adm }))) return false;
+        if (back) await S.tripStatus(r.id, 0, 'returned', { odo, odoStart: needS ? oS : null, at: moved ? at : '', late: moved ? late : '' });
         else await S.createGarbage({ odoStart: odo, departAt: moved ? at : '', late, ...(el.dataset.drv ? { driverId: el.dataset.drv } : {}) });
         return true;
       } }]
@@ -380,6 +386,21 @@
   // ตรวจสภาพรถก่อนออกเดินทาง (คนขับต้องติ๊กครบ หรือแจ้งปัญหาที่พบ — แอดมินเห็นในหน้าภาพรวม)
   const CHECKS = ['น้ำมันเพียงพอสำหรับการเดินทาง', 'ลมยางและสภาพยางปกติ', 'ไฟหน้า ไฟเลี้ยว ไฟเบรก ใช้งานได้', 'เบรก พวงมาลัย ไม่มีไฟเตือนบนหน้าปัด', 'น้ำมันเครื่อง น้ำหล่อเย็น ระดับปกติ', 'อุปกรณ์ฉุกเฉินและเอกสารประจำรถครบ', 'ห้องโดยสารสะอาด เข็มขัดนิรภัยใช้งานได้'];
 
+  // ───────── เลขไมล์บังคับ: ต้องกรอก · ตอนกลับไม่น้อยกว่าตอนออก · ผิดปกติ (น้อยกว่าครั้งล่าสุด / วิ่งเกิน 1,000 กม.) ถามยืนยัน ─────────
+  const odoN = x => (String(x ?? '').trim() === '' ? null : +x);
+  async function odoCheck({ start, end, last = null, needStart = false, needEnd = false, admin = false }) {
+    const s = odoN(start), e = odoN(end);
+    if (!admin && needStart && (s == null || !(s >= 0))) { UI.toast('กรุณากรอกเลขไมล์ตอนออก (ดูจากหน้าปัดรถ)', 'error'); return false; }
+    if (!admin && needEnd && (e == null || !(e >= 0))) { UI.toast('กรุณากรอกเลขไมล์ตอนกลับ (ดูจากหน้าปัดรถ)', 'error'); return false; }
+    if (s != null && e != null && e < s) { UI.toast(`เลขไมล์ตอนกลับ (${fmt.num(e)}) น้อยกว่าตอนออก (${fmt.num(s)}) — ตรวจอีกครั้ง`, 'error'); return false; }
+    const warn = [];
+    if (needStart && s != null && last != null && s < last) warn.push(`เลขไมล์ตอนออก <b>${fmt.num(s)}</b> น้อยกว่าครั้งล่าสุดของรถคันนี้ (${fmt.num(last)})`);
+    if (s != null && e != null && e - s > 1000) warn.push(`ระยะทาง <b>${fmt.num(e - s)} กม.</b> มากผิดปกติ`);
+    if (!warn.length) return true;
+    return !!(await UI.confirm(warn.join('<br>') + '<br>ตัวเลขถูกต้องใช่ไหม?', { title: 'ตรวจเลขไมล์อีกครั้ง', ok: 'ถูกต้อง บันทึกเลย' }));
+  }
+  const odoPh = vid => { const o = vid ? lastOdo(vid) : null; return o != null ? `ล่าสุด ${fmt.num(o)}` : 'ดูจากหน้าปัดรถ'; };
+
   // ───────── ป๊อปอัปเลขไมล์ / สถานะ ─────────
   // override = แอดมินบันทึกแทนคนขับจากหน้าหลังบ้าน (นอกเวลา/ข้ามการตรวจรถได้ แต่ต้องมีเหตุผล)
   Pages._tripAction = async (r, idx, status, { override = '' } = {}) => {
@@ -388,9 +409,9 @@
     if (dep && !override && !departState(r).ok) return UI.toast(departState(r).late ? departState(r).msg : `ยังไม่ถึงเวลา — ${departState(r).msg} (กดได้ก่อนเวลาออก 3 ชั่วโมง)`, 'error');
     const forgot = !dep && a.status === 'assigned' && Date.now() >= new Date(r.startAt).getTime();   // ลืมกดออกเดินทาง → กดกลับถึงได้เลย
     if (!dep && a.status !== 'ontrip' && !override && !forgot) return UI.toast(a.status === 'returned' ? 'บันทึกกลับถึงแล้ว' : 'ยังไม่ถึงเวลาออกเดินทาง', 'error');
-    const med = !!r.medical, noSign = !!(r.supply || r.garbage);
     const early = !dep && !S.selfTrip(r) && earlyReturn(r);
-    const def = dep ? (a.odoStart ?? lastOdo(a.vehicleId) ?? '') : (a.odoEnd ?? '');
+    const def = dep ? (a.odoStart ?? '') : (a.odoEnd ?? ''), needS = !dep && a.odoStart == null;   // ลืมกดออก → กรอกเลขไมล์ตอนออกด้วย
+    const opt = admin ? ' <span class="hint">(แอดมินไม่บังคับ)</span>' : ' <b class="req">*</b>';
     const res = await UI.modal({
       title: dep ? `${icon('navigation')} ออกเดินทาง` : `${icon('home')} ถึงโรงเรียนแล้ว`,
       body: `<div class="stack">
@@ -402,51 +423,14 @@
           <div class="field" style="margin-top:8px"><label>พบปัญหา <span class="hint">(ถ้ามี — แจ้งแอดมินอัตโนมัติ)</span></label><input id="chkNote" placeholder="เช่น ไฟเลี้ยวขวาไม่ติด"></div></div>` : ''}
         ${forgot ? `<div class="note-box warn-y">${icon('clock')}<div><b>ลืมกดออก</b> — ระบบใช้เวลาออก ${fmt.time(r.startAt)} ให้</div></div>` : ''}
         ${early ? `<div class="note-box">${icon('info')}<div>กลับก่อนกำหนด — ระบบบันทึกว่า <b>เสร็จก่อนเวลา</b> ให้</div></div>` : ''}
-        ${!dep && !noSign ? `<div class="ps-box"><div class="chk-head"><b>${icon('edit')} ${med ? 'ผู้ดูแลที่ไปด้วย (ครู/พยาบาล) ลงชื่อ' : 'ครูเซ็นชื่อ'}</b></div>
-          ${(() => { const drop0 = !med && S.tripType(r) === 'oneway' && r.onewayDir === 'drop';   // คำขอแบบไปส่งอย่างเดียว → เลือก "ไปส่ง" ให้เลย
-            return `<div class="ps-opt" ${med ? 'hidden' : ''}><label><input type="radio" name="psHas" value="1" ${med ? 'checked' : ''}> ครูกลับมาด้วย (เซ็นชื่อ)</label><label><input type="radio" name="psHas" value="drop" ${drop0 ? 'checked' : ''}> ไปส่ง ครูไม่ได้กลับด้วย</label><label><input type="radio" name="psHas" value="0"> ไม่มีครูไปด้วย</label></div>
-          <div class="field" id="dropWrap" ${drop0 ? '' : 'hidden'}><label>ส่งครูที่ <span class="hint">(ไม่บังคับ)</span></label><input id="dropPlace" value="${esc(S.destName(r))}" placeholder="เช่น โรงแรม / สนามสอบ"></div>`; })()}
-          <div id="psWrap" ${med ? '' : 'hidden'}><div class="field"><label>${med ? 'ชื่อผู้ดูแล' : 'ชื่อครูที่ลงชื่อ'} <b class="req">*</b></label><input id="psName" list="psList" value="${esc(med ? ((r.medical.carer || {}).name || '') : r.requester.name)}" autocomplete="off"><datalist id="psList">${[r.requester.name, ...String(r.passengerNames || '').split(/[,\n،]+/)].map(x => x.trim()).filter(x => x && !/^[-–.\s]+$/.test(x)).map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
-            <div class="sig-pad sig-big"><canvas id="psPad" aria-label="ช่องเซ็นชื่อครู"></canvas><span class="sig-base">ครูลงชื่อบนเส้นนี้</span><span class="sig-x">✕</span><img id="psImg" alt="ลายเซ็นครู" hidden></div>
-            <div class="ps-btns"><button type="button" class="btn btn-primary" id="psFull">${icon('maximize')} เซ็นเต็มจอ</button><button type="button" class="btn btn-ghost" id="psClear">${icon('trash')} ล้าง</button></div></div></div>` : ''}        <div class="field"><label>เลขไมล์${dep ? 'ตอนออก' : 'ตอนกลับ'} (กม.)</label><input id="odoIn" type="number" inputmode="numeric" min="0" value="${def}" placeholder="ไม่บังคับ — กรอกภายหลังได้"></div>
-        ${!dep && a.odoStart != null ? `<p class="hint">เลขไมล์ตอนออก ${fmt.num(a.odoStart)} กม.</p>` : ''}
+        <div class="odo-box">${needS ? `<div class="field"><label>${icon('gauge')} เลขไมล์ตอนออก (กม.)${opt}</label><input id="odoS" type="number" inputmode="numeric" min="0" placeholder="${odoPh(a.vehicleId)}"></div>` : ''}
+          <div class="field"><label>${icon('gauge')} เลขไมล์${dep ? 'ตอนออก' : 'ตอนกลับ'} (กม.)${opt}</label><input id="odoIn" type="number" inputmode="numeric" min="0" value="${def}" placeholder="${dep ? odoPh(a.vehicleId) : 'ดูจากหน้าปัดรถ'}"></div>
+          ${!dep && a.odoStart != null ? `<p class="hint">ตอนออก ${fmt.num(a.odoStart)} กม.</p>` : ''}</div>
         <details class="at-more"><summary>${icon('clock')} ลืมกด / ไม่มีเน็ต? แก้เป็นเวลาจริง</summary><div class="field"><label>เวลา${dep ? 'ออก' : 'กลับถึง'} <span class="hint">ย้อนหลังได้ไม่เกิน 24 ชม. · ระบบบันทึกว่า "ลืมกด" ให้เอง</span></label><input id="atIn" type="datetime-local" value="${fmt.local(new Date())}" min="${fmt.local(new Date(Date.now() - 24 * 36e5))}" max="${fmt.local(new Date(Date.now() + 5 * 6e4))}"></div></details>
       </div>`,
       onOpen(el) {
         // ตรวจรถ: ปุ่มเดียวติ๊กครบทุกข้อ
         const ca = el.querySelector('#chkAll'); if (ca) ca.addEventListener('click', () => { el.querySelectorAll('[data-chk]').forEach(x => { x.checked = true; }); ca.classList.add('done'); ca.innerHTML = `${icon('check')} ตรวจครบแล้ว`; });
-        if (dep || noSign) return;
-        let pad = null; const wrap = el.querySelector('#psWrap');
-        const img = el.querySelector('#psImg'), cv = el.querySelector('#psPad');
-        const mkPad = () => { if (!pad) { pad = UI.signaturePad(cv, { thick: 1.8 }); el._ps = pad; } };
-        const showSmall = () => { img.hidden = true; img.removeAttribute('src'); cv.hidden = false; el._ps = pad; };
-        if (med) mkPad();
-        el.addEventListener('change', e => {
-          if (e.target.name !== 'psHas') return;
-          wrap.hidden = e.target.value !== '1'; el.querySelector('#dropWrap').hidden = e.target.value !== 'drop';
-          if (!wrap.hidden) mkPad();
-        });
-        el.querySelector('#psClear').addEventListener('click', () => { if (pad) pad.clear(); showSmall(); });
-        // เซ็นเต็มจอ: กระดาษเต็มหน้าจอ (หมุนแนวนอนได้) · ตกลง → ใช้ลายเซ็นนี้ แสดงตัวอย่างในกรอบเดิม
-        el.querySelector('#psFull').addEventListener('click', () => {
-          const ov = document.createElement('div');
-          ov.className = 'sig-full';
-          ov.innerHTML = `<div class="sf-head"><b>${icon('edit')} ครูเซ็นชื่อ</b><span>หมุนมือถือเป็นแนวนอนได้ · เซ็นให้เต็มกรอบ</span></div>
-            <div class="sf-pad"><canvas aria-label="ช่องเซ็นชื่อเต็มจอ"></canvas><span class="sf-base"></span><span class="sf-x">✕</span></div>
-            <div class="sf-acts"><button type="button" class="btn btn-ghost" data-sf="clear">${icon('trash')} ล้าง</button><button type="button" class="btn btn-ghost" data-sf="cancel">ยกเลิก</button><button type="button" class="btn btn-ok" data-sf="ok">${icon('check')} ใช้ลายเซ็นนี้</button></div>`;
-          document.body.appendChild(ov);
-          const fp = UI.signaturePad(ov.querySelector('canvas'), { thick: 1.6 });
-          const close = () => { ov.remove(); document.removeEventListener('keydown', onKey, true); };
-          const onKey = ev => { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } };
-          document.addEventListener('keydown', onKey, true);
-          ov.addEventListener('click', ev => {
-            const b = ev.target.closest('[data-sf]'); if (!b) return;
-            if (b.dataset.sf === 'clear') return fp.clear();
-            if (b.dataset.sf === 'cancel') return close();
-            const er = fp.check(); if (er) return UI.toast(er, 'error');
-            el._ps = fp; img.src = fp.toPNG(); img.hidden = false; cv.hidden = true; close();
-          });
-        });
       },
       actions: [{ label: 'ยกเลิก', value: null }, { label: dep ? 'ออกเดินทาง' : 'ถึงโรงเรียนแล้ว', kind: dep ? 'btn-primary' : 'btn-ok', icon: 'check', onClick: async el => {
         let check = null, note = '';
@@ -457,20 +441,10 @@
           check = { ok: !miss.length && !cn, miss, note: cn, skipped: admin && miss.length === CHECKS.length && !cn };
         }
         if (early) note = 'เสร็จภารกิจก่อนเวลา';   // ระบบระบุให้ ไม่ต้องพิมพ์
-        let paxSign = null;
-        if (!dep && !noSign) {
-          const has = (el.querySelector('[name=psHas]:checked') || {}).value;
-          if (!has && !admin) { UI.toast('กรุณาเลือกว่ามีครูไปด้วยหรือไม่', 'error'); return false; }
-          if (has === '1') {
-            const nm = el.querySelector('#psName').value.trim(), pad = el._ps;
-            if (!nm) { UI.toast('กรุณาระบุชื่อครูที่ลงชื่อ', 'error'); return false; }
-            const er = pad ? pad.check() : 'กรุณาให้ครูเซ็นชื่อ'; if (er) { UI.toast(er, 'error'); return false; }
-            paxSign = { has: true, name: nm, img: pad.toPNG(), at: new Date().toISOString() };
-          } else if (has === 'drop') paxSign = { has: false, drop: true, place: el.querySelector('#dropPlace').value.trim(), at: new Date().toISOString() };
-          else if (has === '0') paxSign = { has: false, at: new Date().toISOString() };
-        }
+        const oS = needS ? el.querySelector('#odoS').value : (dep ? el.querySelector('#odoIn').value : a.odoStart), oE = dep ? null : el.querySelector('#odoIn').value;
+        if (!(await odoCheck({ start: oS, end: oE, last: dep || needS ? lastOdo(a.vehicleId) : null, needStart: dep || needS, needEnd: !dep, admin }))) return false;
         const late = '';   // ใส่เวลาย้อนหลังเกิน 15 นาที → ระบบบันทึกว่า "ลืมกด" ให้เอง
-        await S.tripStatus(r.id, idx, status, { odo: el.querySelector('#odoIn').value, at: el.querySelector('#atIn').value, check, note, override, paxSign, late });
+        await S.tripStatus(r.id, idx, status, { odo: el.querySelector('#odoIn').value, odoStart: needS ? el.querySelector('#odoS').value : null, at: el.querySelector('#atIn').value, check, note, override, late });
         return true;
       } }]
     });

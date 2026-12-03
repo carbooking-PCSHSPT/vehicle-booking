@@ -1311,6 +1311,8 @@ const Store = (() => {
     },
     // ═══ งานฉุกเฉินนำส่งผู้ป่วย: คนขับกดออกเองทันที (ไม่ต้องขอ/อนุมัติ) · บันทึกย้อนหลังได้ 24 ชม. · เกินนั้นแอดมินบันทึกแทน ═══
     // o = { vehicleId, hospital, patients, carer: { name, email }, odoStart, departAt, note } · แอดมินเพิ่ม: driverId, returnAt, odoEnd
+    // เลขไมล์บังคับ (คนขับ) ทั้งตอนออกและตอนกลับ · แอดมินบันทึกแทนไม่บังคับ
+    _needOdo(x, what) { const n = x === '' || x == null ? null : +x; if (!isAdmin(me) && (n == null || !(n >= 0))) throw new Error(`กรุณากรอกเลขไมล์${what} (ดูจากหน้าปัดรถ)`); },
     async createMedical(o) {
       const admin = isAdmin(me);
       const drv = admin && o.driverId ? driver(o.driverId) : driverOfUser(me);
@@ -1318,6 +1320,7 @@ const Store = (() => {
       if (!admin && !isDriver(me)) throw new Error('เฉพาะพนักงานขับรถ');
       const v = vehicle(o.vehicleId); if (!v) throw new Error('กรุณาเลือกรถ');
       const hospital = String(o.hospital || '').trim(); if (!hospital) throw new Error('กรุณาเลือกสถานพยาบาล');
+      api._needOdo(o.odoStart, 'ตอนออก');
       const patients = Math.max(0, Math.round(+o.patients || 0)); if (!patients) throw new Error('กรุณาระบุจำนวนผู้ป่วย');
       const cr = o.carer || {}, carer = { name: String(cr.name || '').trim(), email: String(cr.email || '').trim(), ...(cr.phone ? { phone: String(cr.phone).trim() } : {}), ...(cr.dorm ? { dorm: String(cr.dorm).trim() } : {}) };
       if (!carer.name) throw new Error('กรุณาระบุผู้ดูแลที่ไปด้วย (ครู/พยาบาล)');
@@ -1338,7 +1341,6 @@ const Store = (() => {
       const id = await A.nextId(dep);
       const startAt = dep.toISOString(), endAt = (ret || new Date(dep.getTime() + 3 * 36e5)).toISOString();
       const a = { vehicleId: v.id, driverId: drv.id, note: '', status: ret ? 'returned' : 'ontrip', departedAt: startAt, returnedAt: ret ? ret.toISOString() : '', odoStart: odoS, odoEnd: odoE, rated: false, ratingSkipped: true };
-      if (ret) a.paxSign = { has: true, name: carer.name, img: '', at: ret.toISOString() };
       const r = {
         id, createdAt: nowISO(), category: 'other', categoryOther: 'นำส่งผู้ป่วย (ฉุกเฉิน)', purpose: 'นำส่งผู้ป่วยไปสถานพยาบาล (กรณีฉุกเฉิน)', project: '',
         destinations: [{ id: uid('pl'), name: hospital, address: '', province: '', lat: null, lng: null, km: 0, mins: 0 }], totalKm: 0, totalMins: 0,
@@ -1384,6 +1386,7 @@ const Store = (() => {
       if (!admin && !isDriver(me)) throw new Error('เฉพาะพนักงานขับรถ');
       const v = vehicle(o.vehicleId); if (!v) throw new Error('กรุณาเลือกรถ');
       const shop = String(o.shop || '').trim(); if (!shop) throw new Error('กรุณาเลือกร้าน/สถานที่');
+      api._needOdo(o.odoStart, 'ตอนออก');
       const dept = String(o.dept || '').trim();
       const now = Date.now(), dep = o.departAt ? new Date(o.departAt) : new Date(now);
       if (isNaN(dep)) throw new Error('เวลาออกไม่ถูกต้อง');
@@ -1418,6 +1421,7 @@ const Store = (() => {
       const drv = admin && o.driverId ? driver(o.driverId) : driverOfUser(me);
       if (!drv) throw new Error('บัญชีนี้ยังไม่ได้ผูกกับรายชื่อพนักงานขับรถ — ติดต่อแอดมิน');
       const v = api.garbageVehicle(); if (!v) throw new Error('ยังไม่ได้ตั้งค่ารถขนขยะ — แจ้งแอดมิน');
+      api._needOdo(o.odoStart, 'ตอนออก');
       if (db.requests.some(r => (r.assignments || []).some(a => a.vehicleId === v.id && a.status === 'ontrip'))) throw new Error('รถขนขยะยังไม่ได้กด "กลับถึง" ของรอบก่อน');
       const now = Date.now(), dep = o.departAt ? new Date(o.departAt) : new Date(now);
       if (isNaN(dep) || dep.getTime() > now + 5 * 6e4) throw new Error('เวลาออกไม่ถูกต้อง');
@@ -1495,7 +1499,9 @@ const Store = (() => {
       }
     },
     // คนขับ/แอดมิน: ออกเดินทาง / กลับถึง / เลขไมล์
-    async tripStatus(id, idx, status, { odo, at, check = null, note = '', override = '', paxSign = null, late = '' } = {}) {
+    async tripStatus(id, idx, status, { odo, odoStart = null, at, check = null, note = '', override = '', paxSign = null, late = '' } = {}) {
+      if (status === 'ontrip') api._needOdo(odo, 'ตอนออก');
+      if (status === 'returned') api._needOdo(odo, 'ตอนกลับ');
       const when = at ? new Date(at).toISOString() : nowISO();
       // บันทึกย้อนหลัง (ลืมกด / ไม่มีเน็ต): ย้อนได้ไม่เกิน 24 ชม. · เกิน 15 นาทีต้องระบุเหตุผล
       const lateMin = (Date.now() - new Date(when).getTime()) / 6e4;
@@ -1532,6 +1538,8 @@ const Store = (() => {
           if (a.status !== 'ontrip' && !ov && !forgot) throw new Error(a.status === 'returned' ? 'บันทึกกลับถึงแล้ว' : 'ยังไม่ถึงเวลาออกเดินทาง');
           if (forgot) late = (late ? late + ' · ' : '') + 'ลืมกดออกเดินทาง (ใช้เวลาออกตามกำหนด)';
           if (a.departedAt && new Date(when).getTime() < new Date(a.departedAt).getTime() - 6e4) throw new Error('เวลากลับถึงต้องหลังเวลาออกเดินทาง (' + new Date(a.departedAt).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.)');
+          if (a.odoStart == null && odoStart !== '' && odoStart != null) a.odoStart = +odoStart;   // ลืมกดออก → ใส่เลขไมล์ตอนออกตอนกลับ
+          if (a.odoStart == null) api._needOdo(null, 'ตอนออก');
           if (odo != null && odo !== '' && a.odoStart != null && +odo < +a.odoStart) throw new Error('เลขไมล์ตอนกลับต้องมากกว่าตอนออก');
           if (paxSign) a.paxSign = paxSign.has ? { has: true, name: String(paxSign.name || '').trim(), img: String(paxSign.img || ''), at: paxSign.at || nowISO() } : { has: false, at: paxSign.at || nowISO(), ...(paxSign.drop ? { drop: true, place: String(paxSign.place || '').trim() } : {}) };
           a.status = 'returned'; a.returnedAt = when; if (!a.departedAt) a.departedAt = r.startAt; if (selfTrip(r)) r.endAt = when; if (odo != null && odo !== '') a.odoEnd = +odo; r.history.push(H('return', vName + (note ? ` · กลับก่อนเวลา: ${String(note).trim()}` : '') + (late ? ` · บันทึกย้อนหลัง: ${late}` : '') + (ov ? ` · แอดมินบันทึกแทน: ${ov}` : '')));

@@ -2659,3 +2659,10 @@ html:not(.vm-adm) .vm-pick, html:not(.vm-adm) .vm-sep { display: none !important
 .lt640 .dt-day > b { grid-column: 1 / -1; }
 .lt640 .dt-day input[type=time] { width: 100%; min-width: 0; }
 .lt640 .dt-day label { min-width: 0; }
+/* เลขไมล์บังคับ (ป๊อปอัปออกเดินทาง / ถึงโรงเรียน) — ช่องใหญ่ เห็นชัด */
+.odo-box { display: grid; gap: 8px; padding: 12px 14px; border-radius: 14px; background: #f3f5fd; border: 1.5px solid #c9d0ef; }
+.odo-box .field { margin: 0; }
+.odo-box label { display: flex; align-items: center; gap: 6px; font: 600 .95rem var(--font-display); color: var(--navy); }
+.odo-box label .i { width: 18px; height: 18px; color: var(--gold-700); }
+.odo-box input { min-height: 54px; font-size: 1.35rem; font-weight: 600; letter-spacing: .5px; background: #fff; }
+.odo-box .hint { margin: 0; }
