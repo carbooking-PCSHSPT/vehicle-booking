@@ -132,7 +132,7 @@ function lineMorning(force) {
     if (!force && p.getProperty('LINE_MORNING_DATE') === todayKey()) return;
     const ref = refData();
     const t0 = new Date(Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd'T'00:00:00XXX")), t1 = new Date(t0.getTime() + 864e5);
-    const open = fsQuery('requests', 'endAt', 'GREATER_THAN_OR_EQUAL', t0.toISOString()).filter(function (r) { return ['approved', 'ontrip', 'pending'].indexOf(r.status) >= 0 && !r.garbage && !r.supply && !r.medical; });
+    const open = fsQuery('requests', 'endAt', 'GREATER_THAN_OR_EQUAL', t0.toISOString()).filter(function (r) { return ['approved', 'ontrip', 'pending'].indexOf(r.status) >= 0 && !r.garbage && !r.supply && !r.medical && !r.service; });
     // งานวันนี้: ออกวันนี้ (งานที่ออกก่อนวันนี้และยังไม่จบ = รถไม่ว่าง)
     const trips = open.filter(function (r) { return new Date(r.startAt) >= t0 && new Date(r.startAt) < t1; }).sort(byStart);
     // รถไม่ว่าง: ค้างคืน/หลายวันต่อเนื่อง · ซ่อมบำรุง · ยังไม่กดกลับจากเมื่อวาน
@@ -142,6 +142,11 @@ function lineMorning(force) {
     });
     const late = fsQuery('requests', 'status', 'EQUAL', 'ontrip').filter(function (r) { return !r.garbage && new Date(r.endAt) < t0; });
     late.forEach(function (r) { (r.assignments || []).forEach(function (a) { if (a.status === 'ontrip') busy.push({ v: a.vehicleId, bad: true, text: '⏰ ยังไม่กดกลับถึง · ควรกลับ ' + dmShort(r.endAt) + ' ' + tm(r.endAt) + ' · ' + shortName(dName(ref, a.driverId)) }); }); });
+    // รถที่คนขับทิ้งไว้ที่อู่ (ยังไม่กด "รับรถกลับแล้ว")
+    fsQueryBool('requests', 'service.atShop', true).forEach(function (r) {
+      const sv = r.service || {}; if (sv.backAt) return;
+      (r.assignments || []).forEach(function (a) { busy.push({ v: a.vehicleId, text: '🔧 อยู่ที่อู่ · ' + (sv.place || '') + (sv.expectBack ? ' · คาดว่าได้คืน ' + dmShort(sv.expectBack + 'T12:00:00+07:00') : '') }); });
+    });
     Object.keys(ref.vehicles).forEach(function (id) {
       const v = ref.vehicles[id], m = v.maint || {};
       if (v.active === false) return;
@@ -327,6 +332,10 @@ function fsList(col) {
     token = r.nextPageToken || '';
   } while (token);
   return out;
+}
+function fsQueryBool(col, field, value) {
+  const r = ownerFetch(fsBase() + ':runQuery', { structuredQuery: { from: [{ collectionId: col }], where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { booleanValue: !!value } } }, limit: 100 } });
+  return (r || []).filter(function (x) { return x.document; }).map(function (x) { return fsDoc(x.document); });
 }
 function fsQuery(col, field, op, value) {
   const r = ownerFetch(fsBase() + ':runQuery', { structuredQuery: { from: [{ collectionId: col }], where: { fieldFilter: { field: { fieldPath: field }, op: op, value: { stringValue: String(value) } } }, limit: 300 } });

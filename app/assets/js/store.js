@@ -54,7 +54,7 @@ const Store = (() => {
   const OUTSIDE_KINDS = ['van', 'bus', 'minibus'];
   const isOutside = v => !!v && (v.outside === true || (v.outside !== false && OUTSIDE_KINDS.includes(v.kind)));
   const FEATURES = ['แอร์', 'ไมโครโฟน/ลำโพง', 'จอทีวี', 'ช่องชาร์จ USB', 'ช่องเก็บสัมภาระ', 'เข็มขัดนิรภัยทุกที่นั่ง', 'กล้องหน้ารถ', 'ถังดับเพลิง', 'ชุดปฐมพยาบาล', 'ทางลาด/รองรับวีลแชร์'];
-  const EXPENSE = { fuel: 'ค่าน้ำมัน', toll: 'ค่าทางด่วน', parking: 'ค่าที่จอดรถ', other: 'ค่าใช้จ่ายอื่น' };
+  const EXPENSE = { fuel: 'ค่าน้ำมัน', toll: 'ค่าทางด่วน', parking: 'ค่าที่จอดรถ', repair: 'ค่าซ่อม/บำรุงรักษา', other: 'ค่าใช้จ่ายอื่น' };
   const PAY = { cash: 'เงินสด', card: 'บัตรเติมน้ำมัน', transfer: 'โอน/เบิกภายหลัง', credit: 'เครดิตปั๊ม' };
   // ปั๊มน้ำมัน (ให้คนขับเลือก · "อื่น ๆ" = พิมพ์ชื่อเอง)
   const FUEL_BRANDS = ['ปตท.', 'พีที (PT)', 'บางจาก', 'เชลล์', 'คาลเท็กซ์', 'ซัสโก้', 'เพียว', 'อื่น ๆ'];
@@ -191,6 +191,9 @@ const Store = (() => {
     const v = vehicle(vehicleId);
     if (v && v.maint && v.maint.active && mine.some(([a, b]) => overlap(a, b, v.maint.from || '1970-01-01', v.maint.to || '2999-01-01'))) out.push({ id: 'MAINT', dest: v.maint.note || 'ซ่อมบำรุง', maint: true });
     if (v && v.bookable === false) out.push({ id: 'OFF', dest: 'งดให้บริการ', maint: true });
+    const sh = v && atShopOf(v.id);
+    if (sh) { const until = sh.service.expectBack ? new Date(Math.max(new Date(sh.service.expectBack + 'T23:59:59').getTime(), Date.now() + 36e5)).toISOString() : '2999-01-01';
+      if (mine.some(([a, b]) => overlap(a, b, sh.service.leftAt || '1970-01-01', until))) out.push({ id: 'SHOP', dest: 'รถอยู่ที่อู่ · ' + (sh.service.place || ''), maint: true }); }
     return out;
   }
   function driverConflicts(driverId, start, end, exceptId, ws) {
@@ -204,6 +207,7 @@ const Store = (() => {
   function vehicleState(v, at = new Date()) {
     if (v.bookable === false) return { key: 'off', ...VSTATE.off, note: v.note || 'งดให้บริการชั่วคราว' };
     if (v.maint && v.maint.active && (!v.maint.from || new Date(v.maint.from) <= at) && (!v.maint.to || new Date(v.maint.to) >= at)) return { key: 'maint', ...VSTATE.maint, note: v.maint.note || 'ซ่อมบำรุง' };
+    { const sh = atShopOf(v.id); if (sh) return { key: 'maint', ...VSTATE.maint, label: 'อยู่ที่อู่', note: `${serviceLabel(sh.service)} · ${sh.service.place || ''}${sh.service.expectBack ? ' · คาดว่าได้คืน ' + new Date(sh.service.expectBack + 'T12:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : ''}`, req: sh }; }
     let on = null, next = null;
     db.requests.forEach(r => {
       if (!['approved', 'ontrip'].includes(r.status)) return;
@@ -244,7 +248,11 @@ const Store = (() => {
   const memoSigners = () => { const m = db.settings.memo || {}; return { head: String(m.headEmail || '').toLowerCase(), deputy: String(m.depEmail || '').toLowerCase() }; };
   const signerRoles = u => { if (!u) return []; const s = memoSigners(); return [s.head === u.email && 'head', s.deputy === u.email && 'deputy'].filter(Boolean); };
   // งานที่คนขับเปิดเอง (ไม่ต้องขอ/อนุมัติ): ฉุกเฉินนำส่งผู้ป่วย · ซื้อ/รับของ · รถขนขยะ
-  const selfTrip = r => !!(r && (r.medical || r.supply || r.garbage));
+  const selfTrip = r => !!(r && (r.medical || r.supply || r.garbage || r.service));
+  // ═══ นำรถไปซ่อม/ดูแลรถ: เหตุผล · รถที่ทิ้งไว้ที่อู่ (ยังไม่ได้รับกลับ) = จองไม่ได้ ═══
+  const SERVICE_KINDS = { repair: ['wrench', 'ซ่อม / เข้าศูนย์ / เช็กระยะ'], tire: ['refresh', 'ยาง / แบตเตอรี่'], inspect: ['shield', 'ตรวจสภาพ / ภาษี / ประกัน'], wash: ['fuel', 'ล้างรถ / เติมน้ำมัน'], other: ['info', 'อื่น ๆ'] };
+  const serviceLabel = sv => !sv ? '' : sv.kind === 'other' ? (sv.kindOther || 'ดูแลรถ') : ((SERVICE_KINDS[sv.kind] || [])[1] || 'ดูแลรถ');
+  const atShopOf = vid => db.requests.find(r => r.service && r.service.atShop && !r.service.backAt && (r.assignments || []).some(a => a.vehicleId === vid)) || null;
   const noMemo = r => selfTrip(r) || !!(r && (r.order || r.imported));
   const needsMySign = (r, role) => !noMemo(r) && ['approved', 'ontrip', 'returned', 'closed'].includes(r.status) && !((r.esign || {})[role]) && (role === 'head' || !!(r.esign || {}).head);
   const memoDebts = email => email ? db.requests.filter(r => r.requester && r.requester.email === email && needsMemo(r)).sort((a, b) => a.startAt.localeCompare(b.startAt)) : [];
@@ -284,7 +292,7 @@ const Store = (() => {
     const myDriver = driverOfUser(me);
     const T = {
       approve: 'คำขอได้รับการอนุมัติ', reject: 'คำขอไม่ได้รับการอนุมัติ', revise: 'แอดมินส่งคำขอกลับให้แก้ไข', reassign: 'แอดมินปรับรถ/คนขับ',
-      medical: 'รถออกงานฉุกเฉิน (นำส่งผู้ป่วย)', medicalack: 'แอดมินรับทราบงานฉุกเฉินแล้ว', supply: 'รถออกซื้อ/รับของ', order: 'คำสั่งงานรถจากผู้อำนวยการ — รอจัดรถ', docwarn: '⚠ รถออกเดินทางขณะเอกสารหมดอายุ',
+      medical: 'รถออกงานฉุกเฉิน (นำส่งผู้ป่วย)', medicalack: 'แอดมินรับทราบงานฉุกเฉินแล้ว', supply: 'รถออกซื้อ/รับของ', service: 'รถออกไปซ่อม/ดูแลรถ', shopleave: 'ทิ้งรถไว้ที่อู่', shopback: 'รับรถกลับจากอู่แล้ว', order: 'คำสั่งงานรถจากผู้อำนวยการ — รอจัดรถ', docwarn: '⚠ รถออกเดินทางขณะเอกสารหมดอายุ',
       depart: 'รถออกเดินทางแล้ว', return: 'รถกลับถึงโรงเรียนแล้ว', close: 'ปิดงานแล้ว', submit: 'มีคำขอใช้รถใหม่', resubmit: 'มีคำขอที่แก้ไขแล้วส่งใหม่', cancel: 'ผู้ขอยกเลิกคำขอ', emergency: 'แอดมินบันทึกคำขอเร่งด่วน',
       memo: 'ผู้ขอแนบบันทึกข้อความตามหลังแล้ว', memowaive: 'แอดมินยกเว้นบันทึกข้อความแล้ว — ขอใช้รถครั้งต่อไปได้',
       changereq: 'มีคำขอแก้ไขข้อมูล รอพิจารณา', changeok: 'แอดมินอนุมัติการแก้ไขข้อมูลแล้ว', changeno: 'แอดมินไม่อนุมัติการแก้ไขข้อมูล'
@@ -1379,6 +1387,71 @@ const Store = (() => {
       const base = db.settings.shops && db.settings.shops.length ? db.settings.shops : SHOPS;
       return [...new Set([...base, ...[...cnt.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0])])].slice(0, 16);
     },
+    serviceKinds: () => SERVICE_KINDS, serviceLabel, atShopOf,
+    atShopList: () => db.requests.filter(r => r.service && r.service.atShop && !r.service.backAt),
+    serviceShops() {
+      const cnt = new Map();
+      db.requests.forEach(r => { if (r.service && r.service.place) cnt.set(r.service.place, (cnt.get(r.service.place) || 0) + 1); });
+      const base = db.settings.serviceShops && db.settings.serviceShops.length ? db.settings.serviceShops : [];
+      return [...new Set([...base, ...[...cnt.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0])])].slice(0, 16);
+    },
+    // o = { vehicleId, kind, kindOther, place, odoStart, departAt, note } · แอดมินเพิ่ม driverId
+    async createService(o) {
+      const admin = isAdmin(me);
+      const drv = admin && o.driverId ? driver(o.driverId) : driverOfUser(me);
+      if (!drv) throw new Error(admin ? 'กรุณาเลือกคนขับ' : 'บัญชีนี้ยังไม่ได้ผูกกับรายชื่อพนักงานขับรถ — ติดต่อแอดมิน');
+      if (!admin && !isDriver(me)) throw new Error('เฉพาะพนักงานขับรถ');
+      const v = vehicle(o.vehicleId); if (!v) throw new Error('กรุณาเลือกรถ');
+      const kind = SERVICE_KINDS[o.kind] ? o.kind : ''; if (!kind) throw new Error('กรุณาเลือกว่าไปทำอะไร');
+      const kindOther = kind === 'other' ? String(o.kindOther || '').trim() : ''; if (kind === 'other' && !kindOther) throw new Error('กรุณาระบุว่าไปทำอะไร');
+      const place = String(o.place || '').trim(); if (!place) throw new Error('กรุณาเลือกอู่ / สถานที่');
+      api._needOdo(o.odoStart, 'ตอนออก');
+      const now = Date.now(), dep = o.departAt ? new Date(o.departAt) : new Date(now);
+      if (isNaN(dep)) throw new Error('เวลาออกไม่ถูกต้อง');
+      if (dep.getTime() > now + 5 * 6e4) throw new Error('เวลาออกต้องไม่เกินเวลาปัจจุบัน');
+      if (!admin && now - dep.getTime() > 24 * 36e5) throw new Error('เลย 24 ชั่วโมงแล้ว — ให้แอดมินบันทึกแทน');
+      if (db.requests.some(r => (r.assignments || []).some(a => a.vehicleId === v.id && a.status === 'ontrip'))) throw new Error(`${v.name} กำลังเดินทางอยู่ — เลือกคันอื่น`);
+      if (atShopOf(v.id)) throw new Error(`${v.name} อยู่ที่อู่ — กด "รับรถกลับแล้ว" ก่อน`);
+      const back = now - dep.getTime() > 15 * 6e4;
+      const id = await A.nextId(dep);
+      const startAt = dep.toISOString(), endAt = new Date(dep.getTime() + 2 * 36e5).toISOString();
+      const sv = { kind, kindOther, place, by: me.email, byName: me.name || me.email, backdated: back, adminEntry: admin && !!o.driverId, atShop: false };
+      const label = serviceLabel(sv);
+      const r = {
+        id, createdAt: nowISO(), category: 'other', categoryOther: 'ดูแล/ซ่อมรถ', purpose: `นำรถไป${label}`, project: '',
+        destinations: [{ id: uid('pl'), name: place, address: '', province: '', lat: null, lng: null, km: 0, mins: 0 }], totalKm: 0, totalMins: 0,
+        startAt, endAt, tripType: 'day', onewayDir: '', overnight: false, lodging: '',
+        teachers: 0, students: 0, others: 0, passengerNames: '', pickup: 'โรงเรียน', contactPhone: drv.phone || '', note: String(o.note || '').trim(), attachments: [],
+        requester: { email: selfEmail(drv), name: drv.name, dept: 'งานยานพาหนะ', phone: drv.phone || '' },
+        status: 'ontrip', emergency: false, createdBy: me.email,
+        service: sv,
+        decision: { by: me.email, byName: me.name || me.email, at: nowISO(), action: 'approve', note: 'ดูแล/ซ่อมรถ — งานประจำ ไม่ต้องขออนุญาตล่วงหน้า' },
+        assignments: [{ vehicleId: v.id, driverId: drv.id, note: '', status: 'ontrip', departedAt: startAt, returnedAt: '', odoStart: +o.odoStart >= 0 && o.odoStart !== '' && o.odoStart != null ? +o.odoStart : null, odoEnd: null, rated: false, ratingSkipped: true }],
+        driverEmails: selfEmail(drv) ? [selfEmail(drv)] : [], expenses: [],
+        history: [H('service', `${v.name} · ${label} · ${place}${back ? ' · บันทึกย้อนหลัง' : ''}${admin && o.driverId ? ` · แอดมินบันทึกแทน (คนขับ ${drv.name})` : ''}`), H('depart', v.name)]
+      };
+      await createReq(r);
+      return r;
+    },
+    // รับรถกลับจากอู่ (คนขับคนไหนก็ได้) · เลขไมล์บังคับ · ผู้รับรถบันทึกค่าซ่อมต่อได้
+    async pickupService(id, { odo, at } = {}) {
+      if (!isAdmin(me) && !isDriver(me)) throw new Error('เฉพาะพนักงานขับรถ');
+      api._needOdo(odo, 'ตอนรับรถกลับ');
+      const when = at ? new Date(at) : new Date();
+      if (isNaN(when) || when.getTime() > Date.now() + 5 * 6e4) throw new Error('เวลาไม่ถูกต้อง');
+      return mutateReq(id, r => {
+        const sv = r.service;
+        if (!sv || !sv.atShop || sv.backAt) throw new Error('รถคันนี้รับกลับแล้ว');
+        const a = (r.assignments || [])[0] || {};
+        if (odo !== '' && odo != null && a.odoEnd != null && +odo < +a.odoEnd) throw new Error(`เลขไมล์ต้องไม่น้อยกว่าตอนทิ้งรถไว้ (${a.odoEnd})`);
+        if (when < new Date(sv.leftAt || 0)) throw new Error('เวลารับรถต้องหลังเวลาที่ทิ้งรถไว้');
+        r.service = { ...sv, backAt: when.toISOString(), backBy: me.email, backByName: me.name || me.email, backOdo: odo === '' || odo == null ? null : +odo };
+        const em = String(me.email || '').toLowerCase();
+        if (em && !isAdmin(me) && !(r.driverEmails || []).includes(em)) r.driverEmails = [...(r.driverEmails || []), em];
+        r.history.push(H('shopback', `${(vehicle(a.vehicleId) || {}).name || ''} · ${sv.place || ''}${odo !== '' && odo != null ? ' · ไมล์ ' + odo : ''}`));
+        return r;
+      });
+    },
     async createSupply(o) {
       const admin = isAdmin(me);
       const drv = admin && o.driverId ? driver(o.driverId) : driverOfUser(me);
@@ -1499,7 +1572,7 @@ const Store = (() => {
       }
     },
     // คนขับ/แอดมิน: ออกเดินทาง / กลับถึง / เลขไมล์
-    async tripStatus(id, idx, status, { odo, odoStart = null, at, check = null, note = '', override = '', paxSign = null, late = '' } = {}) {
+    async tripStatus(id, idx, status, { odo, odoStart = null, at, check = null, note = '', override = '', paxSign = null, late = '', leave = null } = {}) {
       if (status === 'ontrip') api._needOdo(odo, 'ตอนออก');
       if (status === 'returned') api._needOdo(odo, 'ตอนกลับ');
       const when = at ? new Date(at).toISOString() : nowISO();
@@ -1542,6 +1615,7 @@ const Store = (() => {
           if (a.odoStart == null) api._needOdo(null, 'ตอนออก');
           if (odo != null && odo !== '' && a.odoStart != null && +odo < +a.odoStart) throw new Error('เลขไมล์ตอนกลับต้องมากกว่าตอนออก');
           if (paxSign) a.paxSign = paxSign.has ? { has: true, name: String(paxSign.name || '').trim(), img: String(paxSign.img || ''), at: paxSign.at || nowISO() } : { has: false, at: paxSign.at || nowISO(), ...(paxSign.drop ? { drop: true, place: String(paxSign.place || '').trim() } : {}) };
+          if (leave && r.service) { r.service = { ...r.service, atShop: true, leftAt: when, expectBack: String(leave.expectBack || ''), leaveNote: String(leave.note || '').trim() }; r.history.push(H('shopleave', `${vName} · ${r.service.place || ''}${leave.expectBack ? ' · คาดว่าได้คืน ' + leave.expectBack : ''}`)); }
           a.status = 'returned'; a.returnedAt = when; if (!a.departedAt) a.departedAt = r.startAt; if (selfTrip(r)) r.endAt = when; if (odo != null && odo !== '') a.odoEnd = +odo; r.history.push(H('return', vName + (note ? ` · กลับก่อนเวลา: ${String(note).trim()}` : '') + (late ? ` · บันทึกย้อนหลัง: ${late}` : '') + (ov ? ` · แอดมินบันทึกแทน: ${ov}` : '')));
         } else if (status === 'assigned') { a.status = 'assigned'; a.departedAt = ''; a.returnedAt = ''; r.history.push(H('undo', vName)); }
         return r;
