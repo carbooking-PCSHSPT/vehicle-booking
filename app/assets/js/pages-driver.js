@@ -681,7 +681,8 @@
       <span class="dh-s"><span class="pill tone-${tone(j) === 'live' ? 'live pulse' : tone(j)}">${S.ASSIGN[a.status]}</span>${icon('chevR')}</span></a>`;
   }
   // ───────── หน้าแรกคนขับ (จอเดียว · ผู้สูงอายุใช้ง่าย): งานที่ต้องทำตอนนี้ + ปุ่มคู่ฉุกเฉิน/ซื้อของ + แถวงานวันนี้ ─────────
-  function homeList(d, jobs, adminView, calLink) {
+  // gb = คนขับรถขนขยะ: แสดงเฉพาะงานซ่อม/ดูแลรถที่กำลังทำ · ปุ่มซ่อม · รถที่อยู่ที่อู่ · ค่าใช้จ่ายย้อนหลัง (หน้ารอบขยะอยู่ด้านบนแล้ว)
+  function homeList(d, jobs, adminView, calLink, gb = false) {
     const now = new Date(), t0 = dStart(now), t1 = addD(t0, 1);
     const live = jobs.find(j => j.a.status === 'ontrip');
     const next = live || jobs.find(j => j.a.status === 'assigned' && new Date(j.r.endAt) >= now);
@@ -707,11 +708,11 @@
         ${!onTrip && now - new Date(r.startAt) >= 36e5 ? `<button class="btn btn-ghost dh-forgot" data-go="returned" data-r="${r.id}" data-i="${next.i}">${icon('home')} ลืมกดออก · ถึงโรงเรียนแล้ว</button>` : ''}
         <div class="dh-sub">${ph ? `<a href="tel:${esc(String(ph).replace(/[^0-9+]/g, ''))}">${icon('phone')} โทร</a>` : ''}${nav ? `<a href="${nav}" target="_blank" rel="noopener">${icon('navigation')} นำทาง</a>` : ''}<a href="${jobHref(next)}" data-pop="${r.id}" data-i="${next.i}">${icon('info')} รายละเอียด</a></div>
       </div>`; })()
-      : `<div class="dh-free">${icon('checkCircle')}<b>ตอนนี้ไม่มีงานที่ต้องออก</b></div>`;
+      : gb ? '' : `<div class="dh-free">${icon('checkCircle')}<b>ตอนนี้ไม่มีงานที่ต้องออก</b></div>`;
     const svBtn = `<button type="button" class="em-go sv-go" data-svgo ${adminView ? `data-drv="${d.id}"` : ''}>${icon('wrench')}<span><b>ซ่อม / ดูแลรถ</b>${adminView ? '<small>บันทึกแทน</small>' : ''}</span></button>`;
     const go = gbDrvOf(d) ? `<div class="go-pair">${svBtn}</div>` : `<div class="go-pair ${d.standby ? '' : 'three'}"><button type="button" class="em-go" data-emgo ${adminView ? `data-drv="${d.id}"` : ''}>${icon('alert')}<span><b>ออกงานฉุกเฉิน</b>${adminView ? '<small>บันทึกแทน</small>' : ''}</span></button>
       ${d.standby ? '' : `<button type="button" class="em-go sp-go" data-spgo ${adminView ? `data-drv="${d.id}"` : ''}>${icon('package')}<span><b>ออกซื้อ / รับของ</b>${adminView ? '<small>บันทึกแทน</small>' : ''}</span></button>`}${svBtn}</div>`;
-    const duty = Pages._todayDuty && Pages._todayDuty(d.id);
+    const duty = !gb && Pages._todayDuty && Pages._todayDuty(d.id);
     return `<div class="dh-home">
       ${card}
       ${go}
@@ -719,8 +720,8 @@
       ${duty ? `<div class="dh-duty">${icon('clock')} ${duty}</div>` : ''}
       ${late.length ? `<div class="dh-late">${icon('alert')}<div><b>ยังไม่ได้กดสถานะ ${late.length} งาน</b>${late.map(j => `<a href="${jobHref(j)}">${dShort(j.r.startAt)} · ${esc(S.destName(j.r))}</a>`).join('')}</div></div>` : ''}
       ${noExp.length ? `<div class="dh-late dh-exp">${icon('fuel')}<div><b>ค่าใช้จ่ายงานที่กลับแล้ว ${noExp.length} งาน</b><small>กดชื่องานเพื่อบันทึก/เพิ่ม · ไม่มีค่าใช้จ่าย กด "ไม่มี" · บันทึกครบแล้ว กด "ครบแล้ว"</small>${noExp.map(j => `<div class="nx-row"><button type="button" data-fuel data-r="${j.r.id}" data-v="${j.a.vehicleId}">${dShort(j.r.startAt)} · ${esc(S.destName(j.r))}${nExp(j) ? ` <em class="nx-has">${nExp(j)} รายการ · เพิ่ม</em>` : ''}</button><button type="button" class="nx-none ${nExp(j) ? 'ok' : ''}" data-noexp="${j.r.id}|${j.a.vehicleId}">${nExp(j) ? 'ครบแล้ว' : 'ไม่มี'}</button></div>`).join('')}${noExpEmpty.length > 1 ? `<button type="button" class="nx-all" data-noexp="${noExpEmpty.map(j => `${j.r.id}|${j.a.vehicleId}`).join(',')}">${icon('check')} ไม่มีค่าใช้จ่ายทั้งหมด</button>` : ''}</div></div>` : ''}
-      ${today.length ? `<div class="dh-today"><h4>งานอื่นวันนี้ <small>${today.length} งาน</small></h4>${today.map(j => dhRow(j, t0)).join('')}</div>` : ''}
-      <a class="dh-more" href="${calLink}"><span>${tmrN ? `พรุ่งนี้ ${tmrN} งาน · ` : 'พรุ่งนี้ไม่มีงาน · '}สัปดาห์นี้ ${wkN} งาน</span><b>ดูทั้งหมด ${icon('chevR')}</b></a>
+      ${today.length && !gb ? `<div class="dh-today"><h4>งานอื่นวันนี้ <small>${today.length} งาน</small></h4>${today.map(j => dhRow(j, t0)).join('')}</div>` : ''}
+      ${gb ? '' : `<a class="dh-more" href="${calLink}"><span>${tmrN ? `พรุ่งนี้ ${tmrN} งาน · ` : 'พรุ่งนี้ไม่มีงาน · '}สัปดาห์นี้ ${wkN} งาน</span><b>ดูทั้งหมด ${icon('chevR')}</b></a>`}
     </div>`;
   }
   const gbDrvOf = d => (S.garbageVehicle() || {}).driverId === d.id;
@@ -754,7 +755,7 @@
           const xs = [...S.renewItems(30, { vehicleIds: vids, driverIds: [] }), ...S.renewItems(60, { vehicleIds: [], driverIds: [d.id] })];
           return xs.map(x => `<div class="rn-drv rn-${x.days <= 7 ? 'red' : x.days <= 30 ? 'amb' : 'blu'}"><b>${x.kind === 'lic' ? 'ใบขับขี่ของคุณ' : esc(x.who) + ' · ' + x.label}${x.days < 0 ? ` หมดอายุแล้ว ${-x.days} วัน` : ` หมดอายุอีก ${x.days} วัน`}</b><small>ครบ ${fmt.date(x.exp)} · ${x.kind === 'lic' ? 'ต่อแล้วส่งรูปใบใหม่ให้แอดมิน' : 'แอดมินได้รับแจ้งแล้ว ไม่ต้องทำอะไร'}</small></div>`).join(''); })()}
         ${garbagePanel(d, adminView)}
-        ${gbDrv ? garbageHistory() : `${tabs}
+        ${gbDrv ? homeList(d, jobs, adminView, '', true) + garbageHistory() : `${tabs}
         ${tab === 'ot' ? Pages._otDriver(d, query, adminView) : tab === 'cal' ? driverCalendar(jobs, { view, sel, link }) : homeList(d, jobs, adminView, link({ view: 'week', date: fmt.localDate(new Date()) }))}`}
       </div>`,
       patch: true,

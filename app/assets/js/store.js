@@ -949,6 +949,15 @@ const Store = (() => {
       const d = driver(u.driverId);
       if (d && String(d.email || '').toLowerCase() !== String(u.email).toLowerCase()) { await linkDriver(u.email, d.id); n++; }
     }
+    // งานที่กลับแล้ว/ปิดแล้วในช่วง 45 วัน ที่ driverEmails ไม่มีอีเมลคนขับปัจจุบัน (เช่น งานที่เปิดเองก่อนแก้การผูกบัญชี)
+    // → คนขับบันทึกค่าใช้จ่ายย้อนหลังไม่ได้ (permission-denied) · เติมอีเมลที่ขาด (ไม่ลบของเดิม)
+    const since = Date.now() - 45 * DAY;
+    for (const r of db.requests.filter(r => ['returned', 'closed'].includes(r.status) && new Date(r.endAt) >= since)) {
+      const need = driverEmailsOf(r.assignments), have = r.driverEmails || [];
+      if (need.some(e => !have.includes(e))) {
+        await A.update('requests', r.id, x => ({ ...x, driverEmails: [...new Set([...(x.driverEmails || []), ...driverEmailsOf(x.assignments)])], updatedAt: nowISO() })).catch(er => console.warn('heal driverEmails', r.id, er));
+      }
+    }
     return n;
   }
   const lineNotify = id => { try { if (A && A.notifyLine) A.notifyLine(id); } catch (e) { /* ไม่กระทบการบันทึก */ } };
@@ -1634,14 +1643,15 @@ const Store = (() => {
     },
     // ค่าน้ำมัน/ค่าใช้จ่าย: รูปใบเสร็จเก็บใน Google Drive (โฟลเดอร์ใบเสร็จ ตั้งชื่อตามเลขคำขอ)
     async saveExpense(id, ex) {
-      const canAdd = r => isAdmin(me) || (r.assignments || []).some(a => a.vehicleId === ex.vehicleId && (driver(a.driverId) || {}).email === me.email);
+      // คนขับของงาน · งานซ่อม: คนขับที่ไปรับรถกลับจากอู่ (อยู่ใน driverEmails) บันทึกค่าซ่อมได้ด้วย
+      const canAdd = r => isAdmin(me) || (r.assignments || []).some(a => a.vehicleId === ex.vehicleId && ((driver(a.driverId) || {}).email === me.email || (r.service && (r.driverEmails || []).includes(me.email))));
       const cur = request(id);
       if (!cur) throw new Error('ไม่พบคำขอ');
       if (!canAdd(cur)) throw new Error('ไม่มีสิทธิ์บันทึกค่าใช้จ่ายของงานนี้');
       // คนขับบันทึกย้อนหลังได้ภายใน 30 วันหลังปิดงาน (เลยกำหนด ให้แอดมินบันทึกแทน)
       if (!isAdmin(me) && cur.closedAt && Date.now() - new Date(cur.closedAt) > 30 * DAY) throw new Error('เลยกำหนดบันทึกย้อนหลัง 30 วันแล้ว — กรุณาส่งใบเสร็จให้แอดมินบันทึกแทน');
       if (api.offline() && (ex.photos || []).some(p => /^data:/.test(p))) throw new Error('ไม่มีอินเทอร์เน็ต — ส่งรูปบิลไม่ได้ตอนนี้ บันทึกค่าใช้จ่ายเมื่อมีสัญญาณ (ย้อนหลังได้ 30 วัน)');
-      if (cur.garbage && !['fuel', 'other'].includes(ex.type)) throw new Error('รถขนขยะบันทึกได้เฉพาะค่าน้ำมันและค่าใช้จ่ายอื่น');
+      if (cur.garbage && !['fuel', 'repair', 'other'].includes(ex.type)) throw new Error('รถขนขยะบันทึกได้เฉพาะค่าน้ำมัน ค่าซ่อม และค่าใช้จ่ายอื่น');
       const photos = await A.upload(ex.photos || [], { kind: 'receipt', ref: id, label: EXPENSE[ex.type] || 'ใบเสร็จ' });
       const e = { id: ex.id || uid('ex'), vehicleId: ex.vehicleId, type: ex.type || 'fuel', date: ex.date || nowISO().slice(0, 10), station: String(ex.station || '').trim(), brand: String(ex.brand || '').trim(), branch: String(ex.branch || '').trim(), liters: +ex.liters || 0, pricePerL: +ex.pricePerL || 0, amount: +ex.amount || 0, odo: ex.odo === '' || ex.odo == null ? null : +ex.odo, pay: ex.pay || 'transfer', photos, note: String(ex.note || '').trim(), item: String(ex.item || '').trim(), by: me.email, byName: me.name, at: nowISO() };
       return mutateReq(id, r => {
