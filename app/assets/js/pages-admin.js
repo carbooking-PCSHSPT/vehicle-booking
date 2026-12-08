@@ -1653,7 +1653,7 @@
   Pages._orderModal = async ({ admin = false } = {}) => {
     const execs = S.db.users.filter(u => u.active !== false && (u.roles || []).includes('executive')).sort((a, b) => (/ผู้อำนวยการ/.test(b.position || '') && !/รอง/.test(b.position || '')) - (/ผู้อำนวยการ/.test(a.position || '') && !/รอง/.test(a.position || '')));
     if (admin && !execs.length) { UI.toast('ยังไม่มีผู้ใช้ที่มีสิทธิ์ผู้บริหาร — ตั้งสิทธิ์ในหน้าผู้ใช้ก่อน', 'error'); return null; }
-    let dests = [];
+    let dests = [], P = null;   // P = ตัวเลือกรถ/คนขับ (แอดมินเท่านั้น)
     const t0 = new Date(); t0.setMinutes(0, 0, 0); t0.setHours(t0.getHours() + 1);
     const t1 = new Date(t0.getTime() + 3 * 36e5);
     const draw = el => {
@@ -1662,7 +1662,7 @@
     return UI.modal({
       title: `${icon('send')} ${admin ? 'บันทึกคำสั่งงานรถจาก ผอ.' : 'สั่งงานรถ'}`, size: 'lg',
       body: `<form id="odF" class="stack">
-        <div class="note-box navy">${icon('info')}<div>ไม่ต้องแนบบันทึกข้อความ · ไม่ต้องรออนุมัติ · แอดมินได้รับแจ้งทันทีแล้วจัดรถ/คนขับให้</div></div>
+        <div class="note-box navy">${icon('info')}<div>ไม่ต้องแนบบันทึกข้อความ · ไม่ต้องรออนุมัติ · ${admin ? 'เลือกรถ/คนขับด้านล่างได้เลย (เลือกแล้ว = อนุมัติทันที เข้างานของคนขับ · ไม่เลือก = รอจัดรถ)' : 'แอดมินได้รับแจ้งทันทีแล้วจัดรถ/คนขับให้'}</div></div>
         ${admin ? `<div class="field"><label>ผู้สั่งการ <b class="req">*</b></label><select name="by">${execs.map(u => `<option value="${esc(u.email)}">${esc(u.name)}${u.position ? ' · ' + esc(u.position) : ''}</option>`).join('')}</select></div>` : ''}
         <div class="field"><label>ภารกิจ <b class="req">*</b></label><input name="purpose" placeholder="เช่น ประชุมที่ สพฐ. / รับวิทยากร"></div>
         <div class="field"><label>สถานที่ปลายทาง <b class="req">*</b> <span class="hint">หลายแห่งได้ เรียงตามลำดับที่ไป</span></label><div class="dest-list" id="odList"></div>
@@ -1675,9 +1675,31 @@
           <div class="field"><label>จุดขึ้นรถ</label><input name="pickup" value="โรงเรียน"></div>
           <div class="field"><label>เบอร์ติดต่อผู้เดินทาง</label><input name="contactPhone" inputmode="tel"></div>
           <div class="field full"><label>ผู้เดินทาง / หมายเหตุถึงแอดมิน</label><input name="note" placeholder="เช่น ผอ.ไปเอง · ขอรถตู้คันใหญ่"></div>
-        </div></form>`,
+        </div>
+        ${admin ? `<div class="field"><label>${icon('van')} เลือกรถและคนขับ <span class="hint">ไม่บังคับ · เลือกแล้ว = อนุมัติทันที · ไม่เลือก = รอจัดรถ</span></label>
+          <div id="odPick"></div></div>` : ''}</form>`,
       onOpen(el) {
         draw(el);
+        if (admin) {
+          const f = el.querySelector('#odF'), box = el.querySelector('#odPick');
+          const pax = () => (+f.teachers.value || 0) + (+f.students.value || 0);
+          const btn = el.querySelector('.modal-foot [data-act="1"]');
+          // ปุ่มบันทึกบอกผลลัพธ์ชัดเจน: เลือกรถแล้ว = อนุมัติทันที
+          const sync = () => { const n = P ? P.read().length : 0; btn.innerHTML = `${icon('send')}${n ? `บันทึกและอนุมัติ (${n} คัน)` : 'บันทึกคำสั่ง (รอจัดรถ)'}`; };
+          // วาดรายการรถใหม่ทุกครั้งที่เปลี่ยนวันเวลา (สถานะว่าง/ติดงานเปลี่ยนตาม) · คงรถ/คนขับที่เลือกไว้
+          const drawPick = () => {
+            const a = f.startAt.value, b = f.endAt.value;
+            if (!a || !b || new Date(b) <= new Date(a)) { P = null; box.innerHTML = '<p class="hint">ระบุวันเวลาไป-กลับให้ถูกต้องก่อน แล้วระบบจะแสดงรถที่ว่าง</p>'; return sync(); }
+            const keep = P ? P.read() : [];
+            box.innerHTML = vehiclePickerHTML({ id: '__new', tripType: 'day', startAt: new Date(a).toISOString(), endAt: new Date(b).toISOString() }, keep);
+            P = bindVehiclePicker(box, pax);
+            sync();
+          };
+          f.startAt.addEventListener('change', drawPick); f.endAt.addEventListener('change', drawPick);
+          f.addEventListener('input', e => { if (/^(teachers|students)$/.test(e.target.name) && P) P.meter(); });
+          box.addEventListener('change', sync);
+          drawPick();
+        }
         el.querySelector('#odAdd').addEventListener('click', async () => { const p = await Maps.pick(); if (p) { dests.push(p); draw(el); } });
         el.querySelector('#odList').addEventListener('click', e => {
           const up = e.target.closest('[data-up]'), del = e.target.closest('[data-del]');
@@ -1688,11 +1710,21 @@
       actions: [{ label: 'ยกเลิก', value: null }, { label: admin ? 'บันทึกคำสั่ง' : 'ส่งคำสั่ง', kind: 'btn-primary', icon: 'send', onClick: async el => {
         const f = el.querySelector('#odF');
         if (!dests.length) { UI.toast('กรุณาเพิ่มสถานที่ปลายทาง', 'error'); return false; }
+        const assignments = admin && P ? P.read() : [];
+        // เลือกรถแล้ว: เตือนแบบเดียวกับหน้าอนุมัติ (รถ/คนขับชนเวลา · ไม่มีคนขับ · ที่นั่งไม่พอ) แต่ยังบันทึกต่อได้ — คำสั่ง ผอ. มาก่อน
+        if (assignments.length && f.startAt.value && f.endAt.value) {
+          const s0 = new Date(f.startAt.value).toISOString(), e0 = new Date(f.endAt.value).toISOString(), ws = [[s0, e0]];
+          const miss = assignments.filter(a => !a.driverId).length;
+          const conf = assignments.flatMap(a => S.vehicleConflicts(a.vehicleId, s0, e0, null, ws));
+          const dconf = assignments.flatMap(a => a.driverId ? S.driverConflicts(a.driverId, s0, e0, null, ws) : []);
+          const warn = [miss ? `ยังไม่ระบุคนขับ ${miss} คัน` : '', conf.length ? 'มีรถที่ชนเวลากับงานอื่น / ซ่อมบำรุง / อยู่ที่อู่' : '', dconf.length ? 'มีคนขับที่ติดงานอื่นในช่วงเวลานี้' : '', S.seatsOf(assignments) < (+f.teachers.value || 0) + (+f.students.value || 0) ? 'ที่นั่งรวมน้อยกว่าจำนวนผู้เดินทาง' : ''].filter(Boolean);
+          if (warn.length && !(await UI.confirm(`<b>โปรดตรวจสอบ:</b><br>• ${warn.join('<br>• ')}<br><br>ต้องการบันทึกต่อหรือไม่?`, { title: 'คำเตือน', ok: 'บันทึกต่อ' }))) return false;
+        }
         const total = await Maps.tripTotal(dests).catch(() => ({ km: 0, mins: 0 }));
         return S.createOrder({ purpose: f.purpose.value, destinations: dests, totalKm: total.km, totalMins: total.mins, startAt: f.startAt.value, endAt: f.endAt.value, tripType: 'day',
-          teachers: f.teachers.value, students: f.students.value, others: 0, pickup: f.pickup.value, contactPhone: f.contactPhone.value, note: f.note.value }, { by: admin ? f.by.value : '' });
+          teachers: f.teachers.value, students: f.students.value, others: 0, pickup: f.pickup.value, contactPhone: f.contactPhone.value, note: f.note.value }, { by: admin ? f.by.value : '', assignments });
       } }]
-    }).then(r => { if (r) UI.toast(admin ? `บันทึกคำสั่ง ${r.id} แล้ว — เลือกรถ/คนขับได้เลย` : `ส่งคำสั่ง ${r.id} แล้ว — แอดมินจะจัดรถ/คนขับให้`, 'ok'); return r; });
+    }).then(r => { if (r) UI.toast(admin ? (r.status === 'approved' ? `บันทึกคำสั่ง ${r.id} และอนุมัติแล้ว — เข้างานของคนขับแล้ว` : `บันทึกคำสั่ง ${r.id} แล้ว — เลือกรถ/คนขับได้เลย`) : `ส่งคำสั่ง ${r.id} แล้ว — แอดมินจะจัดรถ/คนขับให้`, 'ok'); return r; });
   };
 
   // ═════════ นำเข้าข้อมูลเชิงลึกของรถจาก Excel (พ.ร.บ. · ภาษี · ประกันภัย · เลขตัวถัง/เครื่องยนต์) ═════════

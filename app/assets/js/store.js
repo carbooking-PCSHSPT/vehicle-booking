@@ -1549,7 +1549,8 @@ const Store = (() => {
       await createReq(r); rememberPlaces(c.destinations);
       return r;
     },
-    async createOrder(input, { by = '' } = {}) {
+    // แอดมินบันทึกแทน + เลือกรถ (assignments) = จัดรถและอนุมัติทันที เข้างานของคนขับเลย · ไม่เลือก = รอจัดรถเหมือนเดิม
+    async createOrder(input, { by = '', assignments = [] } = {}) {
       const admin = isAdmin(me);
       if (!admin && !isExec(me)) throw new Error('เฉพาะผู้บริหารหรือแอดมิน');
       const x = cleanReqInput({ ...input, category: 'other', categoryOther: 'ภารกิจตามคำสั่งผู้อำนวยการ', attachments: [] });
@@ -1563,6 +1564,12 @@ const Store = (() => {
       const r = { id, createdAt: nowISO(), ...x, requester: { email: ex.email, name: ex.name, dept: ex.dept || 'ผู้บริหาร', phone: ex.phone || '' }, status: 'pending', emergency: false, createdBy: me.email,
         order: { by: ex.email, byName: ex.name, at: nowISO(), enteredBy: ex.email === me.email ? '' : me.email, enteredByName: ex.email === me.email ? '' : (me.name || me.email) },
         history: [H('order', ex.email === me.email ? '' : `แอดมินบันทึกแทน ${ex.name}`)], decision: null, assignments: [], expenses: [] };
+      const as = admin ? (assignments || []).filter(a => a && a.vehicleId && vehicle(a.vehicleId)) : [];
+      if (as.length) {
+        r.assignments = as.map(a => ({ vehicleId: a.vehicleId, driverId: a.driverId || '', note: String(a.note || '').trim(), status: 'assigned', departedAt: '', returnedAt: '', odoStart: null, odoEnd: null, rated: false }));
+        r.status = 'approved'; r.decision = { by: me.email, byName: me.name, at: nowISO(), action: 'approve', note: 'คำสั่งผู้อำนวยการ' };
+        r.history.push(H('approve', 'คำสั่งผู้อำนวยการ · จัดรถพร้อมบันทึกคำสั่ง'));
+      }
       await createReq(r); rememberPlaces(x.destinations);
       return r;
     },

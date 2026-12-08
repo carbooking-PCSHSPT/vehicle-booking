@@ -5,3 +5,7 @@ desktop.ini
 .vscode/
 node_modules/
 *.log
+
+# ข้อมูลจริง/ข้อมูลส่วนบุคคล — ห้ามขึ้น GitHub (repo สาธารณะ)
+*.xlsx
+*.xls
