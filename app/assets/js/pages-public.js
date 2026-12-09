@@ -879,7 +879,7 @@
     // ถึงเวลาเดินทางแล้ว (หรือเดินทางเสร็จ) → ยกเลิก/ขอแก้ไขไม่ได้
     const started = new Date() >= new Date(r.startAt);
     const canCancel = mine && !started && ['pending', 'revise', 'approved'].includes(r.status) && (r.assignments || []).every(a => a.status === 'assigned');
-    const rates = (r.assignments || []).map((a, i) => ({ a, i })).filter(x => x.a.status === 'returned' && !x.a.rated);
+    const rates = (r.assignments || []).map((a, i) => ({ a, i })).filter(x => x.a.status === 'returned' && !x.a.rated && !S.isTemp(x.a.driverId));   // คนขับชั่วคราวไม่ต้องประเมิน
     const cr = r.changeReq, crPending = cr && cr.status === 'pending';
     const canChange = mine && !started && r.status === 'approved' && (r.assignments || []).every(a => a.status === 'assigned') && !crPending;
     return {
@@ -997,7 +997,7 @@
             <div class="ct">${c.email ? `<a href="mailto:${esc(c.email)}">${icon('mail')} ${esc(c.email)}</a>` : ''}</div>
           </div>`).join('')}</div>`).join('')}</div>
         <h3 class="ct-h">${icon('wheel')} พนักงานขับรถ</h3>
-        ${inn() ? `<div class="veh-grid drv-grid">${S.db.drivers.filter(d => d.active !== false && (!d.standby || d.dorm)).map(d => `<div class="person" style="width:auto"><div class="ph">${d.photo ? UI.img(d.photo, d.name) : icon('user')}</div><b class="pn"><span class="nw fitw">${esc(d.name)}</span></b><div class="pos"><span class="nw">${d.standby ? 'ครู · คนขับสำรอง' : 'พนักงานขับรถ'}</span>${d.standby ? '' : ` · ${S.db.vehicles.filter(v => v.driverId === d.id).map(v => `<span class="nw">${esc(v.name)}</span>`).join(', ') || '-'}`}</div>${(() => { const t = [...(d.dorm ? [['dorm', 'คนขับหอพัก · ฉุกเฉิน']] : []), ...(Pages._dutyTags ? Pages._dutyTags(d.id).map(x => ['duty', x]) : [])]; return t.length ? `<div class="drv-tags">${t.map(([k, x]) => `<span class="dt-tag ${k}">${esc(x)}</span>`).join('')}</div>` : ''; })()}<div class="ct">${d.phone ? `<a href="tel:${esc(d.phone)}">${icon('phone')} ${esc(fmt.phone(d.phone))}</a>` : ''}</div></div>`).join('')}</div>` : `<div class="note-box navy">${icon('lock')}<div>เข้าสู่ระบบเพื่อดูรายชื่อและเบอร์โทรพนักงานขับรถ</div></div>`}
+        ${inn() ? `<div class="veh-grid drv-grid">${S.db.drivers.filter(d => d.active !== false && !d.temp && (!d.standby || d.dorm)).map(d => `<div class="person" style="width:auto"><div class="ph">${d.photo ? UI.img(d.photo, d.name) : icon('user')}</div><b class="pn"><span class="nw fitw">${esc(d.name)}</span></b><div class="pos"><span class="nw">${d.standby ? 'ครู · คนขับสำรอง' : 'พนักงานขับรถ'}</span>${d.standby ? '' : ` · ${S.db.vehicles.filter(v => v.driverId === d.id).map(v => `<span class="nw">${esc(v.name)}</span>`).join(', ') || '-'}`}</div>${(() => { const t = [...(d.dorm ? [['dorm', 'คนขับหอพัก · ฉุกเฉิน']] : []), ...(Pages._dutyTags ? Pages._dutyTags(d.id).map(x => ['duty', x]) : [])]; return t.length ? `<div class="drv-tags">${t.map(([k, x]) => `<span class="dt-tag ${k}">${esc(x)}</span>`).join('')}</div>` : ''; })()}<div class="ct">${d.phone ? `<a href="tel:${esc(d.phone)}">${icon('phone')} ${esc(fmt.phone(d.phone))}</a>` : ''}</div></div>`).join('')}</div>` : `<div class="note-box navy">${icon('lock')}<div>เข้าสู่ระบบเพื่อดูรายชื่อและเบอร์โทรพนักงานขับรถ</div></div>`}
         <h3 class="ct-h">${icon('phone')} ช่องทางติดต่อ</h3>
         <div class="ct-list">
           ${s.contactRoom ? `<div class="ct-row"><span class="ci">${icon('pin')}</span><span><small>ห้องทำงาน</small><b>${esc(s.contactRoom)}</b></span></div>` : ''}

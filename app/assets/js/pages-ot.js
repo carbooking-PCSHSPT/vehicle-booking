@@ -83,6 +83,7 @@
   }
   // ── รายวันของคนขับในช่วงเวลา (รวมรายการที่แอดมินปรับ/เพิ่มเอง) ──
   function daysOf(driverId, from, to) {
+    if (S.isTemp(driverId)) return [];   // คนขับชั่วคราวไม่นับค่าล่วงเวลา
     const f = fmt.localDate(from), t = fmt.localDate(to), by = new Map();
     tripsOf(driverId).forEach(x => { if (x.day < f || x.day > t) return; if (!by.has(x.day)) by.set(x.day, []); by.get(x.day).push(x); });
     (S.db.ot || []).forEach(o => { if (o.driverId === driverId && o.date >= f && o.date <= t && !by.has(o.date)) by.set(o.date, []); });
@@ -187,7 +188,7 @@
   const RS_COLORS = ['#2f6fde', '#d9581c', '#1f9d63', '#9b3fc4', '#c2185b', '#0e7490', '#a16207', '#4d7c0f'];
   const RS_WD = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
   function rosterModal(key = 'dutyRoster') {
-    const all = S.db.drivers.filter(d => d.active !== false);
+    const all = S.db.drivers.filter(d => d.active !== false && !d.temp);
     const colorOf = id => RS_COLORS[Math.max(0, all.findIndex(d => d.id === id)) % RS_COLORS.length];
     const st = {};   // สถานะแต่ละแท็บ (แก้ได้หลายแท็บก่อนบันทึก)
     const load = k => { const R = roster(k); st[k] = { order: [...R.order], start: R.start, swaps: { ...(R.swaps || {}) }, daily: !!ROSTERS[k].daily, dirty: false }; };
@@ -295,7 +296,7 @@
   // ── แอดมินปรับ/เพิ่มรายการรายวัน ──
   async function editModal({ driverId = '', date = '' } = {}) {
     const manual = !driverId || !date;
-    const ds = S.db.drivers.filter(d => d.active !== false);
+    const ds = S.db.drivers.filter(d => d.active !== false && !d.temp);
     const day = !manual ? (daysOf(driverId, dayStart(date), new Date(dayStart(date).getTime() + 864e5 - 1))[0] || calcDay(date, tripsOf(driverId).filter(t => t.day === date), S.driver(driverId) || {})) : null;
     const auto = day ? (day.auto || { hours: day.hours, amount: day.amount }) : { hours: 0, amount: 0 };
     const res = await UI.modal({
@@ -376,7 +377,7 @@
     const hist = S.needHistory(per.from);
     const from = per.k === 'all' ? new Date(2020, 0, 1) : per.from, to = per.to > new Date(2900, 0) ? new Date() : per.to;
     const od = query.od || '';
-    const all = S.db.drivers.map(d => ({ d, days: daysOf(d.id, from, to) })).filter(x => x.days.length || (x.d.active !== false && (!x.d.standby || x.d.dorm)));
+    const all = S.db.drivers.map(d => ({ d, days: daysOf(d.id, from, to) })).filter(x => x.days.length || (x.d.active !== false && !x.d.temp && (!x.d.standby || x.d.dorm)));
     const sums = all.map(x => ({ ...x, s: sumOf(x.days) }));
     const T = sums.reduce((t, x) => ({ amount: t.amount + x.s.amount, hours: t.hours + x.s.hours, days: t.days + x.s.days, sat: t.sat + x.s.sat, med: t.med + x.s.med }), { amount: 0, hours: 0, days: 0, sat: 0, med: 0 });
     const qs = o => '#/admin/expenses?' + new URLSearchParams({ ...q, ...o });

@@ -103,7 +103,7 @@ const Store = (() => {
   // เอกสารรถที่หมดอายุแล้ว (เตือนตอนออกเดินทาง)
   const docWarn = vid => { const v = vehicle(vid) || {}, e = v.docExp || {}; return ['act', 'tax', 'ins'].filter(k => e[k] && daysLeft(e[k]) < 0).map(k => `${DOC_KINDS[k]}หมดอายุแล้ว (${new Date(e[k] + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' })})`).join(' · '); };
   const SHOPS = ['แม็คโคร', 'โลตัส', 'บิ๊กซี', 'ร้านวัสดุก่อสร้าง', 'ไปรษณีย์'];   // ร้านที่ไปบ่อย (แอดมินแก้ได้ในตั้งค่า)   // ข้อมูลที่ล้างแล้วอยู่ในถังขยะกี่วันก่อนลบถาวร
-  function emit() { listeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } }); }
+  function emit() { listeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } }); autoTempSoon(); }
 
   function defaultSettings() {
     return {
@@ -196,6 +196,87 @@ const Store = (() => {
       if (mine.some(([a, b]) => overlap(a, b, sh.service.leftAt || '1970-01-01', until))) out.push({ id: 'SHOP', dest: 'รถอยู่ที่อู่ · ' + (sh.service.place || ''), maint: true }); }
     return out;
   }
+  // ═══ คนขับชั่วคราว (เช่น นักการมาช่วยขับ) · การลาของคนขับประจำ ═══
+  // คนขับชั่วคราว: driver.temp = true · ไม่มีบัญชี (แอดมินบันทึกออก/กลับแทน) · ไม่นับ OT · ไม่ต้องประเมิน · ครูเห็นแค่ชื่อ (เบอร์เก็บที่ tempPhone)
+  // งานที่มีคนขับแทน: assignment.sub = { forId: คนขับที่ถูกแทน, reason, leaveId? }
+  const SUB_REASONS = ['ลาป่วย', 'ลากิจ', 'ลาพักผ่อน', 'ไปราชการ / อบรม', 'รถออกพร้อมกันหลายคัน คนขับไม่พอ'];
+  const isTemp = id => !!(driver(id) || {}).temp;
+  // การลาที่ทับช่วงเวลา (วันลาเป็น YYYY-MM-DD นับทั้งวัน) · ws = windows(r) ถ้ามี
+  function leaveOf(driverId, start, end, ws) {
+    const d = driver(driverId); if (!d || !(d.leaves || []).length) return null;
+    const mine = ws || [[start, end]];
+    return d.leaves.find(l => mine.some(([a, b]) => overlap(a, b, l.from + 'T00:00:00', l.to + 'T23:59:59'))) || null;
+  }
+  // งานที่อนุมัติแล้วแต่ยังไม่ออก ของคนขับที่ลา ภายในช่วงลา (ให้แอดมินเปลี่ยนเป็นคนแทนทีเดียว)
+  const leaveJobs = (driverId, l) => db.requests.filter(r => blocking(r) && (r.assignments || []).some(a => a.driverId === driverId && a.status === 'assigned')
+    && windows(r).some(([a, b]) => overlap(a, b, l.from + 'T00:00:00', l.to + 'T23:59:59')));
+  // ทำความสะอาด sub ของงาน: คนขับชั่วคราวต้องมีเหตุผล · คนขับประจำที่ขับแทน (จากการลา) เก็บ sub ที่ส่งมาไว้
+  function withSub(o, a) {
+    const s = a.sub || null, reason = String((s && s.reason) || '').trim();
+    if (!isTemp(a.driverId) && !reason) { delete o.sub; return o; }
+    if (!reason) throw new Error(`กรุณาระบุเหตุผลที่ใช้คนขับชั่วคราว (${(driver(a.driverId) || {}).name || ''})`);
+    o.sub = { forId: (s && s.forId && s.forId !== a.driverId) ? s.forId : '', reason, ...(s && s.leaveId ? { leaveId: s.leaveId } : {}) };
+    return o;
+  }
+  // ═══ งานคนขับชั่วคราว: ออก/กลับอัตโนมัติตามเวลาที่ขอ · เลขไมล์ประมาณจากงานก่อน/หลังของรถคันเดียวกัน ═══
+  // ทำจากเครื่องแอดมินที่เปิดเว็บอยู่ (มีสิทธิ์เขียน) · แอดมินแก้สถานะเอง (autoOff) / กรอกไมล์เอง (odoManual) = ไม่ทำทับ
+  const T_ = x => new Date(x).getTime();
+  // ไมล์ล่าสุดของรถก่อนเวลา t (ไม่นับงาน exceptId)
+  function odoBefore(vid, t, exceptId) {
+    let best = null; const tt = T_(t);
+    db.requests.forEach(r => { if (r.id === exceptId) return; (r.assignments || []).forEach(a => {
+      if (a.vehicleId !== vid) return;
+      if (a.odoEnd != null && a.returnedAt && T_(a.returnedAt) <= tt && (best == null || a.odoEnd > best)) best = a.odoEnd;
+      if (a.odoStart != null && a.departedAt && T_(a.departedAt) <= tt && (best == null || a.odoStart > best)) best = a.odoStart;
+    }); });
+    return best;
+  }
+  // ไมล์ตอนออกของงานถัดไปของรถหลังเวลา t
+  function odoAfter(vid, t, exceptId) {
+    let hit = null; const tt = T_(t);
+    db.requests.forEach(r => { if (r.id === exceptId) return; (r.assignments || []).forEach(a => {
+      if (a.vehicleId === vid && a.odoStart != null && a.departedAt && T_(a.departedAt) >= tt && (!hit || T_(a.departedAt) < T_(hit.departedAt))) hit = a;
+    }); });
+    return hit ? hit.odoStart : null;
+  }
+  // งานนี้ต้องปรับอะไรบ้าง (คืนค่า false = ไม่มี) · ใช้ทั้งตอนคัดกรองและตอนแก้จริงในธุรกรรม
+  function autoStep(r, a, now, apply) {
+    if (!isTemp(a.driverId) || a.autoOff) return false;
+    let ch = false;
+    const vn = (vehicle(a.vehicleId) || {}).name || '';
+    if (a.status === 'assigned' && blocking(r) && now >= T_(r.startAt)) {
+      ch = true; if (!apply) return true;
+      a.status = 'ontrip'; a.departedAt = r.startAt;
+      r.history.push(H('depart', `${vn} · อัตโนมัติตามเวลา (คนขับชั่วคราว)`));
+    }
+    if (a.status === 'ontrip' && now >= T_(r.endAt)) {
+      ch = true; if (!apply) return true;
+      a.status = 'returned'; a.returnedAt = T_(r.endAt) > T_(a.departedAt || r.startAt) ? r.endAt : (a.departedAt || r.endAt);
+      r.history.push(H('return', `${vn} · อัตโนมัติตามเวลา (คนขับชั่วคราว)`));
+    }
+    // เลขไมล์: เติมเฉพาะช่องที่ว่าง ภายใน 60 วันหลังกลับ (รอให้งานถัดไปของรถมีไมล์ตอนออก)
+    if (!a.odoManual && a.departedAt && (!a.returnedAt || now - T_(a.returnedAt) < 60 * DAY)) {
+      if (a.odoStart == null) { const o = odoBefore(a.vehicleId, a.departedAt, r.id); if (o != null) { ch = true; if (!apply) return true; a.odoStart = o; a.odoAuto = { ...(a.odoAuto || {}), start: true }; } }
+      if (a.odoEnd == null && a.returnedAt) { const o = odoAfter(a.vehicleId, a.returnedAt, r.id); if (o != null && (a.odoStart == null || o >= a.odoStart)) { ch = true; if (!apply) return true; a.odoEnd = o; a.odoAuto = { ...(a.odoAuto || {}), end: true }; } }
+    }
+    return ch;
+  }
+  let autoBusy = false, autoAt = 0;
+  async function autoTemp() {
+    if (!me || !isAdmin(me) || autoBusy) return;
+    autoBusy = true; autoAt = Date.now();
+    try {
+      const now = Date.now();
+      const due = db.requests.filter(r => !['pending', 'revise', 'rejected', 'cancelled'].includes(r.status) && (r.assignments || []).some(a => autoStep(r, a, now, false)));
+      for (const r0 of due) {
+        try { await mutateReq(r0.id, r => { const t = Date.now(); (r.assignments || []).forEach(a => autoStep(r, a, t, true)); return r; }); }
+        catch (e) { console.warn('auto temp trip', r0.id, e); }
+      }
+    } finally { autoBusy = false; }
+  }
+  // เรียกหลังข้อมูลเปลี่ยน (ไม่ถี่กว่า 30 วินาที) + ทุกนาที
+  const autoTempSoon = () => { if (me && isAdmin(me) && !autoBusy && Date.now() - autoAt > 30e3) { autoAt = Date.now(); setTimeout(autoTemp, 1500); } };
+  setInterval(autoTempSoon, 60e3);
   function driverConflicts(driverId, start, end, exceptId, ws) {
     const out = [], mine = ws || [[start, end]];
     db.requests.forEach(r => {
@@ -313,6 +394,12 @@ const Store = (() => {
     // ผู้ลงนามอิเล็กทรอนิกส์: มีบันทึกข้อความรอลงนาม
     signerRoles(me).forEach(ro => { const n = db.requests.filter(r => needsMySign(r, ro)).length; if (n) task({ id: 'esign-' + ro + n, at: nowISO(), title: `บันทึกข้อความรอลงนาม ${n} ฉบับ`, body: ro === 'head' ? 'ในฐานะหัวหน้างานยานพาหนะ' : 'ในฐานะรองผู้อำนวยการฝ่ายบริหารงานทั่วไป', link: `#/admin/esign?role=${ro}` }); });
     if (isAdmin(me)) renewItems(30).forEach(x => task({ id: `renew-${x.key}-${x.exp}-${x.days <= 7 ? 7 : 30}`, at: nowISO(), title: x.days < 0 ? `หมดอายุแล้ว: ${x.who} · ${x.label}` : `ใกล้หมดอายุ (อีก ${x.days} วัน): ${x.who} · ${x.label}`, body: `ครบ ${x.exp.split('-').reverse().join('/')} · กดเพื่อต่ออายุ`, link: '#/admin' }));
+    // งานคนขับชั่วคราวที่กลับแล้ว: รับบิลจากคนขับมากรอก แล้วกด "ครบแล้ว" (ไม่มีบัญชี กรอกเองไม่ได้)
+    if (isAdmin(me)) db.requests.forEach(r => {
+      if (r.tempExpDone) return;
+      const as = (r.assignments || []).filter(a => isTemp(a.driverId) && a.status === 'returned' && a.returnedAt && Date.now() - new Date(a.returnedAt) < 45 * DAY);
+      if (as.length) task({ id: 'tmpx' + r.id, at: as[0].returnedAt, title: 'งานคนขับชั่วคราว — ตรวจค่าใช้จ่าย/เลขไมล์', body: `${r.id} · ${destName(r)} · ${as.map(a => (driver(a.driverId) || {}).name || '').join(', ')} · รับบิลมากรอก แล้วกด "ครบแล้ว"`, link: `#/admin/requests/${r.id}` });
+    });
     memoDebts(me.email).forEach(r => task({ id: 'memo' + r.id, at: r.createdAt, title: 'ค้างบันทึกข้อความ — กรุณาแนบ', body: `${r.id} · ${destName(r)} · ต้องแนบก่อนจึงจะขอใช้รถครั้งต่อไปได้`, link: `#/my/${r.id}` }));
     pendingRatings().forEach(p => task({ id: 'rate' + p.r.id + p.i, at: p.a.returnedAt, title: 'ประเมินคนขับรถ', body: `${p.r.id} · ${destName(p.r)} · ${(driver(p.a.driverId) || {}).name || ''}`, link: `#/rate/${p.r.id}/${p.i}`, rate: true }));
     return out.sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 40);
@@ -330,7 +417,7 @@ const Store = (() => {
     db.requests.forEach(r => {
       if (!r.requester || r.requester.email !== me.email) return;
       (r.assignments || []).forEach((a, i) => {
-        if (a.status === 'returned' && !a.rated && !a.ratingSkipped && a.returnedAt && Date.now() - new Date(a.returnedAt) < 7 * DAY) out.push({ r, a, i });
+        if (a.status === 'returned' && !a.rated && !a.ratingSkipped && !isTemp(a.driverId) && a.returnedAt && Date.now() - new Date(a.returnedAt) < 7 * DAY) out.push({ r, a, i });   // คนขับชั่วคราวไม่ต้องประเมิน
       });
     });
     return out;
@@ -1046,6 +1133,7 @@ const Store = (() => {
     vehicle, driver, user, request, has, isAdmin, isSuper, isExec, isDriver, isBack, isOnlyDriver, driverOfUser, emailOf, usernameOf, isUsernameEmail,
     categories, catOf, catName, CAT_ICONS, DEFAULT_CATS,
     vehicleState, vehicleConflicts, driverConflicts, destName, passengers, seatsOf, overlap, sameDay, rollup,
+    SUB_REASONS, isTemp, leaveOf, leaveJobs,
     TRIP, TRIP_UI, tripType, tripUI, tripLabel, windows, tripTag, paxText,
     DEFAULT_QUICK, isQuickCat, quickHours, earliestTripDay, isOutside, needsMemo, memoDebts, userByName,
     needsSign, memoSigners, signerRoles, needsMySign,
@@ -1281,7 +1369,7 @@ const Store = (() => {
           const old = r.assignments || [];
           r.assignments = assignments.map(a => {
             const prev = old.find(o => o.vehicleId === a.vehicleId);
-            return { status: 'assigned', departedAt: '', returnedAt: '', odoStart: null, odoEnd: null, rated: false, ...(prev || {}), vehicleId: a.vehicleId, driverId: a.driverId || '', note: String(a.note || '').trim() };
+            return withSub({ status: 'assigned', departedAt: '', returnedAt: '', odoStart: null, odoEnd: null, rated: false, ...(prev || {}), vehicleId: a.vehicleId, driverId: a.driverId || '', note: String(a.note || '').trim() }, a);
           });
           const was = r.status;
           r.status = 'approved';
@@ -1310,7 +1398,7 @@ const Store = (() => {
       const r = { id, createdAt: nowISO(), ...x, requester: { email: requester.email || '',name: requester.name, dept: requester.dept || '', phone: requester.phone || '' }, status: 'pending', emergency: true, createdBy: me.email, history: [H('emergency', 'บันทึกโดยแอดมิน (กรณีเร่งด่วน)')], decision: null, assignments: [], expenses: [] };
       const approve = rr => {
         if (!(assignments && assignments.length)) return;
-        rr.assignments = assignments.map(a => ({ vehicleId: a.vehicleId, driverId: a.driverId || '', note: String(a.note || '').trim(), status: 'assigned', departedAt: '', returnedAt: '', odoStart: null, odoEnd: null, rated: false }));
+        rr.assignments = assignments.map(a => withSub({ vehicleId: a.vehicleId, driverId: a.driverId || '', note: String(a.note || '').trim(), status: 'assigned', departedAt: '', returnedAt: '', odoStart: null, odoEnd: null, rated: false }, a));
         rr.status = 'approved'; rr.decision = { by: me.email, byName: me.name, at: nowISO(), action: 'approve', note: String(note || '').trim() };
         rr.history.push(H('approve', note));
       };
@@ -1566,7 +1654,7 @@ const Store = (() => {
         history: [H('order', ex.email === me.email ? '' : `แอดมินบันทึกแทน ${ex.name}`)], decision: null, assignments: [], expenses: [] };
       const as = admin ? (assignments || []).filter(a => a && a.vehicleId && vehicle(a.vehicleId)) : [];
       if (as.length) {
-        r.assignments = as.map(a => ({ vehicleId: a.vehicleId, driverId: a.driverId || '', note: String(a.note || '').trim(), status: 'assigned', departedAt: '', returnedAt: '', odoStart: null, odoEnd: null, rated: false }));
+        r.assignments = as.map(a => withSub({ vehicleId: a.vehicleId, driverId: a.driverId || '', note: String(a.note || '').trim(), status: 'assigned', departedAt: '', returnedAt: '', odoStart: null, odoEnd: null, rated: false }, a));
         r.status = 'approved'; r.decision = { by: me.email, byName: me.name, at: nowISO(), action: 'approve', note: 'คำสั่งผู้อำนวยการ' };
         r.history.push(H('approve', 'คำสั่งผู้อำนวยการ · จัดรถพร้อมบันทึกคำสั่ง'));
       }
@@ -1609,6 +1697,7 @@ const Store = (() => {
       return mutateReq(id, r => {
         const a = r.assignments && r.assignments[idx];
         if (!a) throw new Error('ไม่พบงาน');
+        if (isTemp(a.driverId)) a.autoOff = true;   // แอดมินแก้สถานะงานคนขับชั่วคราวเอง → งานนี้ไม่เปลี่ยนอัตโนมัติอีก
         const d = driver(a.driverId);
         if (!isAdmin(me) && !(d && d.email === me.email)) throw new Error('เฉพาะคนขับของงานนี้หรือแอดมิน');
         if (!['approved', 'ontrip', 'returned', 'closed'].includes(r.status)) throw new Error('งานนี้ยังไม่ได้รับอนุมัติ');
@@ -1644,6 +1733,8 @@ const Store = (() => {
         const d = driver(a.driverId);
         if (!isAdmin(me) && !(d && d.email === me.email)) throw new Error('ไม่มีสิทธิ์');
         a.odoStart = odoStart === '' || odoStart == null ? null : +odoStart; a.odoEnd = odoEnd === '' || odoEnd == null ? null : +odoEnd;
+        delete a.odoAuto;   // แอดมินกรอกเลขจริงแล้ว → ไม่ใช่ค่าประมาณ และระบบไม่เติมทับ
+        if (isTemp(a.driverId)) a.odoManual = true;
         if (a.odoStart != null && a.odoEnd != null && a.odoEnd < a.odoStart) throw new Error('เลขไมล์ตอนกลับต้องมากกว่าตอนออก');
         return r;
       });
@@ -1762,6 +1853,52 @@ const Store = (() => {
       await A.put('drivers', d.id, d);
       if ((d.email || '') !== prevEmail) await syncDriverEmails(d.id, d.email || '');
       return d;
+    },
+    // งานคนขับชั่วคราว: แอดมินยืนยันว่ากรอกค่าใช้จ่ายครบแล้ว (หรือไม่มี) → ปิดรายการเตือน · on=false = ยกเลิกการยืนยัน
+    async tempExpDone(id, on = true) {
+      needAdmin();
+      return mutateReq(id, r => {
+        r.tempExpDone = on ? { at: nowISO(), by: me.email, byName: me.name || me.email } : null;
+        r.history.push(H('edit', on ? `ตรวจค่าใช้จ่ายงานคนขับชั่วคราวครบแล้ว${(r.expenses || []).length ? '' : ' (ไม่มีค่าใช้จ่าย)'}` : 'ยกเลิกการยืนยันค่าใช้จ่ายงานคนขับชั่วคราว'));
+        return r;
+      });
+    },
+    // ═══ การลาของคนขับ: เก็บใน driver.leaves = [{ id, from, to (YYYY-MM-DD), reason, subId (คนขับแทน), note, at, by, byName }] ═══
+    async saveLeave(driverId, x) {
+      needAdmin();
+      const d = driver(driverId); if (!d) throw new Error('ไม่พบคนขับ');
+      const from = String(x.from || ''), to = String(x.to || x.from || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw new Error('กรุณาระบุวันที่ลา');
+      if (to < from) throw new Error('วันสุดท้ายที่ลาต้องไม่ก่อนวันเริ่มลา');
+      const reason = String(x.reason || '').trim(); if (!reason) throw new Error('กรุณาระบุเหตุผลการลา');
+      if (x.subId && (x.subId === driverId || !driver(x.subId))) throw new Error('คนขับแทนไม่ถูกต้อง');
+      const l = { id: x.id || uid('lv'), from, to, reason, subId: x.subId || '', note: String(x.note || '').trim(), at: nowISO(), by: me.email, byName: me.name || me.email };
+      const leaves = (d.leaves || []).filter(y => y.id !== l.id).concat(l).sort((a, b) => a.from.localeCompare(b.from));
+      await A.put('drivers', d.id, { ...d, leaves, updatedAt: nowISO() });
+      return l;
+    },
+    async deleteLeave(driverId, leaveId) {
+      needAdmin();
+      const d = driver(driverId); if (!d) throw new Error('ไม่พบคนขับ');
+      await A.put('drivers', d.id, { ...d, leaves: (d.leaves || []).filter(y => y.id !== leaveId), updatedAt: nowISO() });
+    },
+    // เปลี่ยนคนขับในงานที่อนุมัติแล้ว (ยังไม่ออก) ช่วงลา → คนขับแทน · บันทึกเหตุผลในงาน + ประวัติ (แจ้งครูผู้ขอ/คนขับแทนว่าปรับคนขับ)
+    async applyLeave(driverId, leaveId) {
+      needAdmin();
+      const d = driver(driverId), l = d && (d.leaves || []).find(y => y.id === leaveId);
+      if (!l) throw new Error('ไม่พบข้อมูลการลา');
+      if (!l.subId) throw new Error('ยังไม่ได้ระบุคนขับแทน');
+      const sub = driver(l.subId), done = [];
+      for (const r0 of leaveJobs(driverId, l)) {
+        await mutateReq(r0.id, r => {
+          let ch = false;
+          if (!blocking(r) || !windows(r).some(([a, b]) => overlap(a, b, l.from + 'T00:00:00', l.to + 'T23:59:59'))) return r;
+          (r.assignments || []).forEach(a => { if (a.driverId === driverId && a.status === 'assigned') { a.driverId = l.subId; a.sub = { forId: driverId, reason: l.reason, leaveId: l.id }; ch = true; } });
+          if (ch) { r.history.push(H('reassign', `คนขับแทน: ${sub ? sub.name : '-'} แทน ${d.name} (${l.reason})`)); done.push(r.id); }
+          return r;
+        });
+      }
+      return done;
     },
     async deleteDriver(id) {
       needAdmin();

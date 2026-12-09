@@ -34,7 +34,7 @@
     const links = `
         ${admin ? `<h5>งานประจำวัน</h5>${L('/admin', 'grid', 'ภาพรวม')}${L('/admin/requests', 'clipboard', 'คำขอใช้รถ', pending)}${L('/admin/new', 'alert', 'บันทึกคำขอเร่งด่วน')}${L('/admin/roster', 'calendar', 'ตารางงานคนขับ')}<a href="#" data-rostermenu title="จัดเวรคนขับ">${icon('clock')}<span class="sl">จัดเวรคนขับ</span></a>${''}${L('/driver', 'wheel', 'มุมมองคนขับ')}
         <h5>ข้อมูลหลัก</h5>${L('/admin/vehicles', 'van', 'ข้อมูลรถ')}${L('/admin/drivers', 'users', 'พนักงานขับรถ')}${L('/admin/users', 'userPlus', 'ผู้ใช้และสิทธิ์')}` : ''}
-        <h5>รายงาน</h5>${admin ? L('/admin/expenses', 'fuel', 'ค่าน้ำมัน/ค่าใช้จ่าย') : ''}${L('/admin/stats', 'chart', 'สถิติและรายงาน')}${L('/admin/ratings', 'star', 'ประเมินคนขับ')}
+        <h5>รายงาน</h5>${admin ? L('/admin/expenses', 'fuel', 'ค่าน้ำมัน/ค่าใช้จ่าย') : ''}${L('/admin/stats', 'chart', 'สถิติและรายงาน')}${L('/admin/ratings', 'star', 'ประเมินคนขับ')}${admin ? L('/admin/subs', 'users', 'การขับแทน') : ''}
         ${S.signerRoles(me).length ? `<h5>ลงนาม</h5>${L('/admin/esign', 'edit', 'บันทึกข้อความรอลงนาม', S.db.requests.filter(r => S.signerRoles(me).some(ro => S.needsMySign(r, ro))).length)}` : ''}
         ${admin ? `<h5>ระบบ</h5>${L('/admin/settings', 'settings', 'ตั้งค่า')}${L('/admin/support', 'activity', 'ดูแลระบบ', (S.db.feedback || []).filter(x => x.status === 'new').length)}` : ''}`;
     return `<div class="admin">
@@ -130,7 +130,7 @@
   // ═════════ ตารางเวรคนขับ (รวมทุกคน) ═════════
   // ตารางงานคนขับ (คนขับ × วัน) — ใช้ทั้งหน้าตารางงานคนขับ และหน้าต่างซ้อนตอนจัดรถ (hl = ช่วงวันของคำขอที่กำลังจัด)
   function rosterGrid(days, view, { sel = days[0], hl = null, links = true } = {}) {
-    const ds = S.db.drivers.filter(d => d.active !== false && !d.standby).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const ds = S.db.drivers.filter(d => d.active !== false && !d.standby && (!d.temp || Pages._driverJobs(d.id).length)).sort((a, b) => (!!a.temp - !!b.temp) || (a.order || 0) - (b.order || 0));   // คนขับชั่วคราว: แสดงเฉพาะที่มีงาน
     const rows = ds.map(d => { const jobs = Pages._driverJobs(d.id); return { d, cells: days.map(day => { const list = Pages._jobsOn(jobs, day); return { day, list, s: Pages._daySummary(list, day) }; }) }; });
     const inHl = day => hl && new Date(hl[0]) <= new Date(day.getTime() + 864e5 - 1) && new Date(hl[1]) >= day;
     const cls = day => `${UI.sameDay(day, new Date()) ? 'today' : ''} ${day.getDay() === 0 || day.getDay() === 6 ? 'we' : ''} ${inHl(day) ? 'hl' : ''}`;
@@ -297,6 +297,12 @@
     return !!ok;
   };
 
+  // ป้ายขับแทนในงาน (หลังบ้าน): คนขับชั่วคราว · แทนใคร · เหตุผล
+  const subTag = a => {
+    const d = S.driver(a.driverId), s = a.sub || {};
+    if (!a.sub && !(d && d.temp)) return '';
+    return `<small class="sub-tag">${icon('users')} ${d && d.temp ? 'คนขับชั่วคราว · ' : ''}ขับแทน${s.forId ? ' ' + esc(C.dName(s.forId)) : ''}${s.reason ? ` (${esc(s.reason)})` : ''}${d && d.temp ? ' · ออก/กลับอัตโนมัติตามเวลา' : ''}</small>`;
+  };
   // ───────── ตัวเลือกรถหลายคัน + คนขับ + หมายเหตุรายคัน ─────────
   function vehiclePickerHTML(r, current) {
     const sel = new Map((current || []).map(a => [a.vehicleId, a]));
@@ -305,14 +311,28 @@
       const c = r.startAt ? S.vehicleConflicts(v.id, r.startAt, r.endAt, r.id, S.windows(r)) : [];
       const a = sel.get(v.id) || {};
       const busy = c.length > 0;
-      const dId = a.driverId || v.driverId || '';
+      // คนขับประจำรถลาในช่วงนี้ และมีคนแทน → ตั้งต้นเป็นคนแทน พร้อมเหตุผลการลา
+      const lv = !a.driverId && v.driverId && r.startAt ? S.leaveOf(v.driverId, r.startAt, r.endAt, S.windows(r)) : null;
+      const dId = a.driverId || (lv && lv.subId) || v.driverId || '';
+      const subInit = a.sub || (lv && lv.subId ? { forId: v.driverId, reason: lv.reason, leaveId: lv.id } : null);
       const extra = !S.PASSENGER_KINDS.includes(v.kind) && !sel.has(v.id);
-      return `<div class="av-row ${sel.has(v.id) ? 'on' : ''} ${busy && !sel.has(v.id) ? 'busy' : ''} ${extra ? 'extra' : ''}" data-v="${v.id}" ${extra ? 'hidden' : ''}>
+      const ws = r.startAt ? S.windows(r) : null;
+      const opt = d => { const dc = r.startAt ? S.driverConflicts(d.id, r.startAt, r.endAt, r.id, ws) : [], l = r.startAt ? S.leaveOf(d.id, r.startAt, r.endAt, ws) : null;
+        return `<option value="${d.id}" ${d.id === dId ? 'selected' : ''}>${esc(d.name)}${l ? ` (ลา ${esc(l.reason)})` : ''}${dc.length ? ' (ติดงาน ' + dc.map(x => x.id).join(',') + ')' : ''}</option>`; };
+      const act = S.db.drivers.filter(d => d.active !== false && !d.standby), regs = act.filter(d => !d.temp), temps = act.filter(d => d.temp);
+      const subShow = S.isTemp(dId) || (subInit && subInit.reason);
+      const rsn = subInit ? subInit.reason : '', known = !rsn || S.SUB_REASONS.includes(rsn);
+      return `<div class="av-row ${sel.has(v.id) ? 'on' : ''} ${busy && !sel.has(v.id) ? 'busy' : ''} ${extra ? 'extra' : ''}" data-v="${v.id}" data-subdrv="${subInit ? esc(dId) : ''}" data-leave="${subInit && subInit.leaveId ? esc(subInit.leaveId) : ''}" ${extra ? 'hidden' : ''}>
         <input type="checkbox" ${sel.has(v.id) ? 'checked' : ''} aria-label="เลือก ${esc(v.name)}">
         <div><b>${icon(kindIcon(v.kind))} ${esc(v.name)}</b><small>${esc(v.plate)} · <b style="display:inline">${v.seats}</b> ที่นั่ง</small>${busy ? `<small class="bad">${icon('alert')} ${c.map(x => x.maint ? esc(x.dest) : `ไม่ว่าง: ${x.id} ${esc(S.destName(x))}${(() => { const qi = (x.assignments || []).findIndex(q => q.vehicleId === v.id && q.status === 'ontrip'); return qi >= 0 ? ` <button type="button" class="qret-mini" data-qret="${x.id}|${qi}">${icon('home')} กลับแล้ว · บันทึกแทน</button>` : ''; })()}`).join(', ')}</small>` : '<small style="color:var(--ok)">ว่างในช่วงเวลานี้</small>'}</div>
-        <select data-drv aria-label="คนขับ"><option value="">— เลือกคนขับ —</option>${S.db.drivers.filter(d => d.active !== false && !d.standby).map(d => { const dc = r.startAt ? S.driverConflicts(d.id, r.startAt, r.endAt, r.id, S.windows(r)) : []; return `<option value="${d.id}" ${d.id === dId ? 'selected' : ''}>${esc(d.name)}${dc.length ? ' (ติดงาน ' + dc.map(x => x.id).join(',') + ')' : ''}</option>`; }).join('')}</select>
+        <select data-drv aria-label="คนขับ"><option value="">— เลือกคนขับ —</option>${regs.map(opt).join('')}${temps.length ? `<optgroup label="คนขับชั่วคราว (ขับแทน)">${temps.map(opt).join('')}</optgroup>` : ''}</select>
         <input type="text" data-note placeholder="หมายเหตุถึงผู้ขอ เช่น คันนี้นั่งได้ ${v.seats} คน" value="${esc(a.note || '')}">
         <span></span>
+        <div class="av-sub" data-sub ${subShow ? '' : 'hidden'}><span class="av-sub-l">${icon('users')} ขับแทน</span>
+          <select data-subwho aria-label="แทนใคร"><option value="">— แทนใคร (ไม่ระบุ) —</option>${regs.map(d => `<option value="${d.id}" ${d.id === ((subInit && subInit.forId) || v.driverId) ? 'selected' : ''}>แทน ${esc(d.name)}</option>`).join('')}</select>
+          <select data-subrsn aria-label="เหตุผลที่แทน"><option value="">— เหตุผลที่แทน * —</option>${S.SUB_REASONS.map(x => `<option ${x === rsn ? 'selected' : ''}>${esc(x)}</option>`).join('')}<option value="__o" ${known ? '' : 'selected'}>อื่น ๆ (ระบุ)</option></select>
+          <input type="text" data-subo placeholder="ระบุเหตุผล" value="${known ? '' : esc(rsn)}" ${known ? 'hidden' : ''}>
+        </div>
       </div>`;
     }).join('')}</div>
     ${vs.some(v => !S.PASSENGER_KINDS.includes(v.kind) && !sel.has(v.id)) ? `<button type="button" class="btn btn-ghost btn-sm" id="avMore" style="margin-top:10px">${icon('plus')} แสดงรถประเภทอื่น (กระบะ / รถเฉพาะกิจ)</button>` : ''}
@@ -327,7 +347,19 @@
       m.classList.toggle('short', seats < pax);
       m.innerHTML = `${icon('seat')}<span>ที่นั่งรวม <b>${seats}</b> / ผู้เดินทาง <b>${pax}</b> คน</span><span class="bar"><i style="width:${pax ? Math.min(100, seats / pax * 100) : 0}%"></i></span>${seats < pax ? `<b style="color:var(--bad)">ที่นั่งไม่พอ ${pax - seats} ที่</b>` : chosen.length ? `<b style="color:var(--ok)">เพียงพอ</b>` : ''}`;
     };
-    const read = () => $$('.av-row', box).filter(row => row.querySelector('input[type=checkbox]').checked).map(row => ({ vehicleId: row.dataset.v, driverId: row.querySelector('[data-drv]').value, note: row.querySelector('[data-note]').value }));
+    // ขับแทน: แสดงช่องเหตุผลเมื่อเลือกคนขับชั่วคราว หรือคนขับแทนจากการลา (data-subdrv)
+    const subOn = row => { const id = row.querySelector('[data-drv]').value; return !!id && (S.isTemp(id) || id === row.dataset.subdrv); };
+    const subOf = row => {
+      if (!subOn(row)) return null;
+      const rs = row.querySelector('[data-subrsn]').value, reason = rs === '__o' ? row.querySelector('[data-subo]').value.trim() : rs;
+      return { forId: row.querySelector('[data-subwho]').value, reason, ...(row.dataset.leave && row.querySelector('[data-drv]').value === row.dataset.subdrv ? { leaveId: row.dataset.leave } : {}) };
+    };
+    const read = () => $$('.av-row', box).filter(row => row.querySelector('input[type=checkbox]').checked).map(row => ({ vehicleId: row.dataset.v, driverId: row.querySelector('[data-drv]').value, note: row.querySelector('[data-note]').value, sub: subOf(row) }));
+    box.addEventListener('change', e => {
+      const row = e.target.closest('.av-row'); if (!row) return;
+      if (e.target.matches('[data-drv]')) row.querySelector('[data-sub]').hidden = !subOn(row);
+      if (e.target.matches('[data-subrsn]')) { const o = row.querySelector('[data-subo]'); o.hidden = e.target.value !== '__o'; if (!o.hidden) o.focus(); }
+    });
     // รถยังไม่กดกลับถึง (คนขับลืม) → แอดมินบันทึกแทนได้ตรงนี้ ไม่ต้องตามคนขับ · ไม่ล้างรถ/คนขับที่เลือกไว้
     box.addEventListener('click', async e => {
       const q = e.target.closest('[data-qret]'); if (!q) return;
@@ -354,7 +386,7 @@
   // คนขับที่ติดงานในช่วงเวลาของคำขอนี้ (แดง + งานและเวลาแบบสั้น) · ปุ่มเปิดตารางงานคนขับแบบหน้าต่างซ้อน
   function driverDay(r) {
     if (!r.startAt) return '';
-    const ds = S.db.drivers.filter(d => d.active !== false && !d.standby).map(d => ({ d, c: S.driverConflicts(d.id, r.startAt, r.endAt, r.id, S.windows(r)) }));
+    const ds = S.db.drivers.filter(d => d.active !== false && !d.standby && !d.temp).map(d => ({ d, c: S.driverConflicts(d.id, r.startAt, r.endAt, r.id, S.windows(r)) }));
     const tm = x => `${fmt.time(x.startAt)}–${UI.sameDay(x.startAt, x.endAt) ? fmt.time(x.endAt) : fmt.dayMonth(x.endAt)}`;
     const free = ds.filter(x => !x.c.length), busy = ds.filter(x => x.c.length);
     return `<div class="drv-day"><div class="label dd-head"><span>${icon('wheel')} คนขับที่ติดงานช่วงนี้ <span class="hint">ติดงาน ${busy.length} · ว่าง ${free.length}</span></span><button type="button" class="btn btn-ghost btn-xs" data-roster>${icon('calendar')} ดูตารางงานคนขับ</button></div>
@@ -374,6 +406,19 @@
       ${a.status !== 'assigned' && r.status !== 'closed' ? `<button class="btn btn-ghost btn-xs" data-undo="${i}">${icon('undo')} ย้อนสถานะ</button>` : ''}
       <button class="btn btn-ghost btn-xs" data-odo="${i}">${icon('gauge')} เลขไมล์</button>`;
     const dur = (a, b) => { if (!a || !b) return ''; const m = Math.max(0, Math.round((new Date(b) - new Date(a)) / 6e4)); return `${Math.floor(m / 60)} ชม. ${m % 60} น.`; };
+    // งานคนขับชั่วคราว: อธิบายว่าระบบทำอะไรให้ + ปุ่มยืนยันค่าใช้จ่ายครบ (ปิดรายการเตือนในกระดิ่ง)
+    const tempBox = () => {
+      const ts = (r.assignments || []).filter(a => S.isTemp(a.driverId));
+      if (!ts.length || !['approved', 'ontrip', 'returned', 'closed'].includes(r.status)) return '';
+      const back = ts.some(a => a.status === 'returned'), dn = r.tempExpDone;
+      return `<div class="note-box ${back && !dn ? '' : 'navy'} tmp-box">${icon('users')}<div>
+        <b>งานคนขับชั่วคราว (${ts.map(a => esc((S.driver(a.driverId) || {}).name || '')).join(', ')})</b><br>
+        ออกเดินทาง / กลับถึง <b>เปลี่ยนอัตโนมัติตามเวลาที่ขอ</b>${ts.some(a => a.autoOff) ? ' (คันที่แอดมินแก้สถานะเองแล้ว ระบบไม่เปลี่ยนให้อีก)' : ''} ·
+        เลขไมล์ <b>ประมาณจากงานก่อน/หลังของรถคันเดียวกัน</b> (ไมล์กลับจะขึ้นเมื่อคนขับคนถัดไปกรอกไมล์ตอนออก) — แก้เป็นตัวเลขจริงได้ที่ปุ่ม "เลขไมล์" ·
+        ค่าใช้จ่าย: รับบิลจากคนขับแล้วกด "เพิ่มค่าใช้จ่าย"
+        ${back ? `<div class="row" style="gap:8px;margin-top:8px">${dn ? `<span class="pill tone-done">${icon('check')} ค่าใช้จ่ายครบแล้ว · ${esc(dn.byName || '')} ${fmt.dt(dn.at)}</span><button type="button" class="btn btn-ghost btn-xs" data-tmpx="0">${icon('undo')} ยกเลิก</button>`
+          : `<button type="button" class="btn btn-primary btn-xs" data-tmpx="1">${icon('check')} ค่าใช้จ่ายครบแล้ว / ไม่มีค่าใช้จ่าย</button><span class="hint">กดแล้วรายการเตือนในกระดิ่งจะหายไป</span>`}</div>` : ''}</div></div>`;
+    };
     // สรุปการเดินทาง: รายคัน ออก → กลับ · ไมล์ · ระยะทาง · ค่าใช้จ่าย · ครูลงชื่อ
     const tripSummary = () => {
       const rows = (r.assignments || []).map((a, i) => { const v = S.vehicle(a.vehicleId) || {}, d = S.driver(a.driverId), km = a.odoStart != null && a.odoEnd != null ? a.odoEnd - a.odoStart : null, xs = exp.filter(e => e.vehicleId === a.vehicleId), xsum = xs.reduce((s, e) => s + (+e.amount || 0), 0); return { a, i, v, d, km, xs, xsum }; });
@@ -381,10 +426,10 @@
       return `<div class="card ts-card"><div class="card-head"><h3>${icon('route')} สรุปการเดินทาง</h3>
           <div class="ts-tot"><span>${icon('van')} ${rows.length} คัน</span><span>${icon('gauge')} ${kmAll ? fmt.num(kmAll) + ' กม.' : 'ยังไม่มีเลขไมล์'}</span><span>${icon('coins')} ${fmt.money(expTotal)} บาท</span></div></div>
         <div class="stack" style="gap:12px">${rows.map(({ a, i, v, d, km, xs, xsum }) => `<div class="ts-row">
-          <div class="ts-veh"><div><b>${esc(v.name || '—')}</b> <small>${esc(v.plate || '')}</small><small class="ts-drv">${icon('wheel')} ${d ? esc(d.name) : 'ยังไม่ระบุคนขับ'}${d && d.phone ? ` · <a class="link" href="tel:${esc(d.phone)}">${esc(fmt.phone(d.phone))}</a>` : ''}</small></div><span class="pill tone-${a.status === 'ontrip' ? 'live pulse' : a.status === 'returned' ? 'done' : 'ok'}">${S.ASSIGN[a.status]}</span></div>
+          <div class="ts-veh"><div><b>${esc(v.name || '—')}</b> <small>${esc(v.plate || '')}</small><small class="ts-drv">${icon('wheel')} ${d ? esc(d.name) : 'ยังไม่ระบุคนขับ'}${d && (d.phone || d.tempPhone) ? ` · <a class="link" href="tel:${esc(d.phone || d.tempPhone)}">${esc(fmt.phone(d.phone || d.tempPhone))}</a>` : ''}</small>${subTag(a)}</div><span class="pill tone-${a.status === 'ontrip' ? 'live pulse' : a.status === 'returned' ? 'done' : 'ok'}">${S.ASSIGN[a.status]}</span></div>
           <div class="ts-grid">
-            <div><small>ออกเดินทาง</small><b>${a.departedAt ? fmt.when(a.departedAt) : '—'}</b><em>ไมล์ ${a.odoStart != null ? fmt.num(a.odoStart) : '—'}</em></div>
-            <div><small>กลับถึง</small><b>${a.returnedAt ? fmt.when(a.returnedAt) : '—'}</b><em>ไมล์ ${a.odoEnd != null ? fmt.num(a.odoEnd) : '—'}</em></div>
+            <div><small>ออกเดินทาง</small><b>${a.departedAt ? fmt.when(a.departedAt) : '—'}</b><em>ไมล์ ${a.odoStart != null ? fmt.num(a.odoStart) : '—'}${a.odoAuto && a.odoAuto.start ? ' <span class="odo-est">ประมาณ</span>' : ''}</em></div>
+            <div><small>กลับถึง</small><b>${a.returnedAt ? fmt.when(a.returnedAt) : '—'}</b><em>ไมล์ ${a.odoEnd != null ? fmt.num(a.odoEnd) : '—'}${a.odoAuto && a.odoAuto.end ? ' <span class="odo-est">ประมาณ</span>' : ''}</em></div>
             <div><small>ระยะทาง</small><b>${km != null ? fmt.num(km) + ' กม.' : '—'}</b><em>${dur(a.departedAt, a.returnedAt) || 'ใช้เวลา —'}</em></div>
             <div><small>ค่าใช้จ่าย</small><b>${fmt.money(xsum)} ฿</b><em>${xs.length} รายการ</em></div>
           </div>
@@ -445,7 +490,7 @@
             ${canDecide ? `<button class="btn btn-danger" data-dec="reject">${icon('xCircle')} ไม่อนุมัติ</button><button class="btn btn-warn" data-dec="revise">${icon('undo')} ส่งกลับให้แก้ไข</button><button class="btn btn-ok" data-dec="approve">${icon('checkCircle')} อนุมัติและมอบหมายรถ</button>` : `<button class="btn btn-primary" data-dec="approve">${icon('check')} บันทึกการเปลี่ยนแปลง</button>`}
           </div>
         </div>` : ''}
-        ${post ? `<div class="post-top">${tripSummary()}${expCard()}</div>` : ''}
+        ${tempBox()}${post ? `<div class="post-top">${tripSummary()}${expCard()}</div>` : ''}
         <div class="detail-grid ${canDecide || canReassign ? 'side-only' : ''}">
           ${canDecide || canReassign ? '' : Pages._requestInfo(r, { hideDocs: true })}
           <div class="stack" style="gap:18px">
@@ -521,7 +566,8 @@
               const miss = assignments.filter(a => !a.driverId).length;
               const conf = assignments.flatMap(a => S.vehicleConflicts(a.vehicleId, r.startAt, r.endAt, r.id, S.windows(r)));
               const dconf = assignments.flatMap(a => a.driverId ? S.driverConflicts(a.driverId, r.startAt, r.endAt, r.id, S.windows(r)) : []);
-              const warn = [miss ? `ยังไม่ระบุคนขับ ${miss} คัน` : '', conf.length ? 'มีรถที่ชนเวลากับงานอื่น/ซ่อมบำรุง' : '', dconf.length ? 'มีคนขับที่ติดงานอื่นในช่วงเวลานี้' : '', S.seatsOf(assignments) < S.passengers(r) ? 'ที่นั่งรวมน้อยกว่าจำนวนผู้เดินทาง' : ''].filter(Boolean);
+              const lvN = assignments.filter(a => a.driverId && S.leaveOf(a.driverId, r.startAt, r.endAt, S.windows(r))).length;
+              const warn = [miss ? `ยังไม่ระบุคนขับ ${miss} คัน` : '', lvN ? `มีคนขับที่ลาในช่วงเวลานี้ ${lvN} คน` : '', conf.length ? 'มีรถที่ชนเวลากับงานอื่น/ซ่อมบำรุง' : '', dconf.length ? 'มีคนขับที่ติดงานอื่นในช่วงเวลานี้' : '', S.seatsOf(assignments) < S.passengers(r) ? 'ที่นั่งรวมน้อยกว่าจำนวนผู้เดินทาง' : ''].filter(Boolean);
               if (warn.length && !(await UI.confirm(`<b>โปรดตรวจสอบ:</b><br>• ${warn.join('<br>• ')}<br><br>ต้องการบันทึกต่อหรือไม่?`, { title: 'คำเตือน', ok: 'บันทึกต่อ' }))) return;
             } else if (!note) return UI.toast(action === 'reject' ? 'กรุณาระบุเหตุผลที่ไม่อนุมัติในช่องหมายเหตุ' : 'กรุณาระบุสิ่งที่ต้องการให้แก้ไขในช่องหมายเหตุ', 'error');
             const wm = root.querySelector('[name=waitMode]:checked'), waitMode = wm ? wm.value : undefined;
@@ -544,12 +590,13 @@
           const go = e.target.closest('[data-go]');
           if (go) {
             const rr = S.request(r.id), dep = go.dataset.go === 'ontrip', st = dep ? Pages._departState(rr) : { ok: true };
-            const res = await UI.confirm(`${st.ok ? '' : `<b style="color:var(--bad)">ยังไม่ถึงเวลาออกเดินทาง</b> (${esc(st.msg)}) — `}บันทึก <b>"${dep ? 'ออกเดินทาง' : 'กลับถึงโรงเรียน'}"</b> แทนคนขับ ระบบจะบันทึกชื่อแอดมินและเหตุผลไว้ในประวัติ`, { title: 'บันทึกแทนคนขับ', ok: 'ถัดไป', input: { label: 'เหตุผลที่บันทึกแทน', required: true, value: 'คนขับแจ้งทางโทรศัพท์' } });
+            const res = await UI.confirm(`${st.ok ? '' : `<b style="color:var(--bad)">ยังไม่ถึงเวลาออกเดินทาง</b> (${esc(st.msg)}) — `}บันทึก <b>"${dep ? 'ออกเดินทาง' : 'กลับถึงโรงเรียน'}"</b> แทนคนขับ ระบบจะบันทึกชื่อแอดมินและเหตุผลไว้ในประวัติ`, { title: 'บันทึกแทนคนขับ', ok: 'ถัดไป', input: { label: 'เหตุผลที่บันทึกแทน', required: true, value: S.isTemp((rr.assignments[+go.dataset.i] || {}).driverId) ? 'คนขับชั่วคราว (ไม่มีบัญชี) — แอดมินบันทึกแทน' : 'คนขับแจ้งทางโทรศัพท์' } });
             if (!res || !res.value) return;
             await Pages._tripAction(rr, +go.dataset.i, go.dataset.go, { override: res.value });
             return App.render();
           }
           const un = e.target.closest('[data-undo]'); if (un) { if (await UI.confirm('ย้อนสถานะรถคันนี้กลับเป็น "รอออกเดินทาง"?', { title: 'ย้อนสถานะ' })) S.tripStatus(r.id, +un.dataset.undo, 'assigned').then(App.render).catch(err => UI.toast(err.message, 'error')); return; }
+          const tx = e.target.closest('[data-tmpx]'); if (tx) { S.tempExpDone(r.id, tx.dataset.tmpx === '1').then(() => { UI.toast(tx.dataset.tmpx === '1' ? 'บันทึกว่าค่าใช้จ่ายครบแล้ว' : 'ยกเลิกแล้ว'); App.render(); }).catch(err => UI.toast(err.message, 'error')); return; }
           const od = e.target.closest('[data-odo]');
           if (od) { const i = +od.dataset.odo, a = S.request(r.id).assignments[i]; const res = await UI.modal({ title: `${icon('gauge')} เลขไมล์ · ${esc(C.vName(a.vehicleId))}`, body: `<div class="grid2"><div class="field"><label>ตอนออก</label><input id="o1" type="number" value="${a.odoStart ?? Pages._lastOdo(a.vehicleId) ?? ''}"></div><div class="field"><label>ตอนกลับ</label><input id="o2" type="number" value="${a.odoEnd ?? ''}"></div></div>`, actions: [{ label: 'ยกเลิก', value: null }, { label: 'บันทึก', kind: 'btn-primary', onClick: async el => { await S.setOdo(r.id, i, { odoStart: el.querySelector('#o1').value, odoEnd: el.querySelector('#o2').value }); return true; } }] }); if (res) { UI.toast('บันทึกเลขไมล์แล้ว'); App.render(); } return; }
           if (e.target.closest('#addExp')) { const res = await Pages._expenseModal(S.request(r.id), (r.assignments[0] || {}).vehicleId); if (res) App.render(); return; }
@@ -824,7 +871,7 @@
           <div class="field"><label>สี</label><input name="color" value="${esc(v.color || '')}"></div>
           <div class="field"><label>จำนวนที่นั่ง <b class="req">*</b></label><input name="seats" type="number" min="0" value="${v.seats}"></div>
           <div class="field"><label>ที่นั่งเมื่อมีสัมภาระมาก</label><input name="seatsLuggage" type="number" min="0" value="${esc(v.seatsLuggage || '')}"></div>
-          <div class="field"><label>คนขับที่รับผิดชอบ</label><select name="driverId"><option value="">— ไม่ระบุ —</option>${S.db.drivers.filter(d => !d.standby).map(d => `<option value="${d.id}" ${d.id === v.driverId ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>
+          <div class="field"><label>คนขับที่รับผิดชอบ</label><select name="driverId"><option value="">— ไม่ระบุ —</option>${S.db.drivers.filter(d => !d.standby && !d.temp).map(d => `<option value="${d.id}" ${d.id === v.driverId ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>
           <div class="field full"><label>เหมาะกับงาน</label><input name="suitable" value="${esc(v.suitable || '')}" placeholder="เช่น ประชุม อบรม คณะไม่เกิน 12 คน"></div>
           <div class="field full"><label>อุปกรณ์ในรถ</label><div class="checks">${[...new Set([...S.FEATURES, ...(v.features || [])])].map(f => `<label class="check"><input type="checkbox" name="features" data-multi value="${esc(f)}" ${(v.features || []).includes(f) ? 'checked' : ''}>${esc(f)}</label>`).join('')}</div></div>
           <div class="field full"><label>ข้อปฏิบัติ / ประกาศของรถคันนี้</label><textarea name="rules" rows="2">${esc(v.rules || '')}</textarea></div>
@@ -935,7 +982,71 @@
   };
 
   // ═════════ พนักงานขับรถ ═════════
+  // คนขับชั่วคราว (เช่น นักการมาช่วยขับ): ไม่มีบัญชี · เบอร์เก็บที่ tempPhone (แอดมินเห็นเท่านั้น ครูเห็นแค่ชื่อ) · ไม่นับ OT · ไม่ต้องประเมิน
+  function tempDriverModal(d) {
+    d = d || { name: '', position: 'นักการ', tempPhone: '', active: true };
+    return UI.modal({
+      title: `${icon('users')} ${d.id ? 'แก้ไข' : 'เพิ่ม'}คนขับชั่วคราว`,
+      body: `<form id="tdF" class="grid2">
+        <div class="field full note-box navy">${icon('info')}<div>สำหรับบุคลากรที่มาช่วยขับแทนเป็นครั้งคราว (เช่น นักการ) · ไม่ต้องมีบัญชี — ออกเดินทาง/กลับถึงเปลี่ยนอัตโนมัติตามเวลาที่ขอ · เลขไมล์ประมาณจากงานก่อน/หลัง · แอดมินรับบิลมากรอกค่าใช้จ่าย · ไม่นับค่าล่วงเวลา · ครูไม่ต้องประเมิน · ครูเห็นแค่ชื่อ</div></div>
+        <div class="field full"><label>ชื่อ-นามสกุล <b class="req">*</b></label><input name="name" value="${esc(d.name)}"></div>
+        <div class="field"><label>ตำแหน่ง</label><input name="position" value="${esc(d.position || '')}" placeholder="เช่น นักการ"></div>
+        <div class="field"><label>เบอร์โทร <span class="hint">แอดมินเห็นเท่านั้น</span></label><input name="tempPhone" inputmode="tel" value="${esc(fmt.phone(d.tempPhone || ''))}"></div>
+        <div class="field full"><label class="check"><input type="checkbox" name="active" ${d.active !== false ? 'checked' : ''}> ยังมาช่วยขับได้ (ไม่ติ๊ก = ซ่อนจากรายชื่อตอนจัดรถ)</label></div>
+      </form>`,
+      actions: [{ label: 'ยกเลิก', value: null }, { label: 'บันทึก', kind: 'btn-primary', onClick: async el => {
+        const f = UI.formData(el.querySelector('#tdF'));
+        if (!f.name.trim()) { UI.toast('กรุณาระบุชื่อ', 'error'); return false; }
+        await S.saveDriver({ ...d, name: f.name.trim(), position: f.position.trim(), tempPhone: f.tempPhone.trim(), phone: '', active: !!f.active, temp: true, photo: d.photo || '' });
+        UI.toast('บันทึกแล้ว'); return true;
+      } }]
+    });
+  }
+  // การลาของคนขับประจำ + คนขับแทน · คืนค่า 'again' = เปิดหน้าต่างใหม่ (ข้อมูลเปลี่ยน)
+  const LEAVE_REASONS = ['ลาป่วย', 'ลากิจ', 'ลาพักผ่อน', 'ไปราชการ / อบรม'];
+  const lvRange = l => l.from === l.to ? fmt.date(l.from) : `${fmt.date(l.from)} – ${fmt.date(l.to)}`;
+  async function leaveModal(d) {
+    const today = fmt.localDate(new Date());
+    const subs = S.db.drivers.filter(x => x.active !== false && !x.standby && x.id !== d.id).sort((a, b) => (!!b.temp - !!a.temp) || (a.order || 0) - (b.order || 0));
+    const items = (d.leaves || []).slice().sort((a, b) => b.from.localeCompare(a.from));
+    return UI.modal({
+      title: `${icon('calendar')} การลา / คนขับแทน — ${esc(d.name)}`, size: 'lg',
+      body: `<div class="stack">
+        ${items.length ? `<div class="lv-list">${items.map(l => { const n = l.subId ? S.leaveJobs(d.id, l).length : 0; return `<div class="lv-item ${l.to < today ? 'past' : ''}"><div><b>${lvRange(l)} · ${esc(l.reason)}</b>
+          <small>${l.subId ? `คนขับแทน: ${esc(C.dName(l.subId))}` : 'ยังไม่ระบุคนขับแทน'}${l.note ? ' · ' + esc(l.note) : ''} · บันทึกโดย ${esc(l.byName || '')}</small></div>
+          <div class="row" style="gap:6px">${n ? `<button type="button" class="btn btn-primary btn-xs" data-lvapply="${l.id}">${icon('refresh')} เปลี่ยนเป็นคนแทน (${n} งาน)</button>` : ''}<button type="button" class="icon-btn sm" data-lvdel="${l.id}" aria-label="ลบ">${icon('trash')}</button></div></div>`; }).join('')}</div>` : '<p class="hint">ยังไม่มีข้อมูลการลา</p>'}
+        <form id="lvF" class="grid2 form-section" style="margin:0"><h3 class="full" style="margin:0">${icon('plus')} บันทึกการลาใหม่</h3>
+          <div class="field"><label>ลาตั้งแต่วันที่ <b class="req">*</b></label><input type="date" name="from" value="${today}"></div>
+          <div class="field"><label>ถึงวันที่ <b class="req">*</b></label><input type="date" name="to" value="${today}"></div>
+          <div class="field"><label>เหตุผล <b class="req">*</b></label><select name="reason">${LEAVE_REASONS.map(x => `<option>${esc(x)}</option>`).join('')}<option value="__o">อื่น ๆ (ระบุ)</option></select><input name="reasonO" placeholder="ระบุเหตุผล" hidden style="margin-top:8px"></div>
+          <div class="field"><label>คนขับแทน</label><select name="subId"><option value="">— ยังไม่ระบุ —</option>${subs.map(x => `<option value="${x.id}">${esc(x.name)}${x.temp ? ' (ชั่วคราว)' : ''}</option>`).join('')}</select></div>
+          <div class="field full"><label>หมายเหตุ</label><input name="note" placeholder="เช่น ลาผ่าตัด / แทนเฉพาะรถตู้ 01"></div>
+          <p class="hint full" style="margin:0">ช่วงลา: ตอนจัดรถ คนขับคนนี้จะขึ้น "(ลา)" · รถประจำของคนนี้จะใส่คนขับแทนให้อัตโนมัติพร้อมเหตุผล · งานที่อนุมัติไว้แล้ว เปลี่ยนเป็นคนแทนได้ทีเดียว</p>
+        </form></div>`,
+      onOpen(el, close) {
+        const f = el.querySelector('#lvF');
+        f.reason.addEventListener('change', () => { f.reasonO.hidden = f.reason.value !== '__o'; });
+        f.from.addEventListener('change', () => { if (f.to.value < f.from.value) f.to.value = f.from.value; });
+        el.querySelector('.modal-body').addEventListener('click', async e => {
+          const del = e.target.closest('[data-lvdel]'), ap = e.target.closest('[data-lvapply]');
+          if (del && await UI.confirm('ลบข้อมูลการลานี้? (งานที่เปลี่ยนคนขับไปแล้วจะไม่ถูกเปลี่ยนกลับ)', { danger: true, ok: 'ลบ' })) { try { await S.deleteLeave(d.id, del.dataset.lvdel); close('again'); } catch (err) { UI.toast(err.message, 'error'); } }
+          if (ap) { try { const ids = await S.applyLeave(d.id, ap.dataset.lvapply); UI.toast(`เปลี่ยนคนขับแล้ว ${ids.length} งาน${ids.length ? ': ' + ids.join(', ') : ''}`); close('again'); } catch (err) { UI.toast(err.message, 'error'); } }
+        });
+      },
+      actions: [{ label: 'ปิด', value: null }, { label: 'บันทึกการลา', kind: 'btn-primary', icon: 'check', onClick: async el => {
+        const f = UI.formData(el.querySelector('#lvF'));
+        const reason = f.reason === '__o' ? f.reasonO.trim() : f.reason;
+        const l = await S.saveLeave(d.id, { from: f.from, to: f.to, reason, subId: f.subId, note: f.note });
+        const jobs = l.subId ? S.leaveJobs(d.id, l) : [];
+        if (jobs.length && await UI.confirm(`มีงานที่อนุมัติแล้วของ <b>${esc(d.name)}</b> ในช่วงลา ${jobs.length} งาน<br>${jobs.map(r => `• ${r.id} · ${fmt.range(r.startAt, r.endAt)} · ${esc(S.destName(r))}`).join('<br>')}<br><br>เปลี่ยนเป็น <b>${esc(C.dName(l.subId))}</b> ทั้งหมดเลยไหม?`, { title: 'เปลี่ยนเป็นคนขับแทน', ok: 'เปลี่ยนทั้งหมด' })) {
+          const ids = await S.applyLeave(d.id, l.id); UI.toast(`บันทึกการลาและเปลี่ยนคนขับแล้ว ${ids.length} งาน`);
+        } else UI.toast(jobs.length ? 'บันทึกการลาแล้ว — ยังไม่ได้เปลี่ยนคนขับในงานเดิม (กดเปลี่ยนภายหลังได้)' : 'บันทึกการลาแล้ว');
+        return 'again';
+      } }]
+    });
+  }
   function driverModal(d) {
+    if (d && d.temp) return tempDriverModal(d);
     d = d || { name: '', phone: '', photo: '', licenseNo: '', licenseExpiry: '', note: '', active: true };
     return UI.modal({
       title: `${icon('wheel')} ${d.id ? 'แก้ไข' : 'เพิ่ม'}พนักงานขับรถ`,
@@ -954,24 +1065,41 @@
     });
   }
   Pages.adminDrivers = () => {
-    const ds = S.db.drivers.slice().sort((a, b) => (a.order || 0) - (b.order || 0));
-    const rt = S.db.ratings;
+    const all = S.db.drivers.slice().sort((a, b) => (a.order || 0) - (b.order || 0));
+    const ds = all.filter(d => !d.temp), temps = all.filter(d => d.temp);
+    const rt = S.db.ratings, today = fmt.localDate(new Date());
+    // การลาที่กำลังลา/จะถึง (ใกล้สุดก่อน)
+    const lvNow = d => (d.leaves || []).filter(l => l.to >= today).sort((a, b) => a.from.localeCompare(b.from))[0];
+    const tripsOf = id => S.db.requests.flatMap(r => (r.assignments || []).filter(a => a.driverId === id).map(a => ({ r, a }))).sort((x, y) => y.r.startAt.localeCompare(x.r.startAt));
     return {
       layout: 'admin',
-      html: `${head('ข้อมูลหลัก', 'พนักงานขับรถ', 'ข้อมูลติดต่อแสดงให้ครูเห็นในหน้าข้อมูลรถ · ผูกบัญชีเพื่อให้คนขับกดสถานะได้', `<button class="btn btn-primary btn-sm" id="addD">${icon('plus')} เพิ่มคนขับ</button>`)}
+      html: `${head('ข้อมูลหลัก', 'พนักงานขับรถ', 'ข้อมูลติดต่อแสดงให้ครูเห็นในหน้าข้อมูลรถ · ผูกบัญชีเพื่อให้คนขับกดสถานะได้ · ปุ่ม ' + icon('calendar') + ' = บันทึกการลา / คนขับแทน', `<button class="btn btn-primary btn-sm" id="addD">${icon('plus')} เพิ่มคนขับ</button><button class="btn btn-ghost btn-sm" id="addT">${icon('users')} เพิ่มคนขับชั่วคราว</button><a class="btn btn-ghost btn-sm" href="#/admin/subs">${icon('list')} รายงานการขับแทน</a>`)}
         <div class="card" style="padding:8px"><div class="tbl-wrap"><table class="tbl">
           <thead><tr><th>คนขับ</th><th>รถที่รับผิดชอบ</th><th>ใบขับขี่</th><th>บัญชีเข้าระบบ</th><th>คะแนนเฉลี่ย</th><th></th></tr></thead>
-          <tbody>${ds.map(d => { const mine = rt.filter(x => x.driverId === d.id); const avg = mine.length ? mine.reduce((s, x) => s + Object.values(x.scores).reduce((a, b) => a + b, 0) / 4, 0) / mine.length : 0; const u = d.email && S.user(d.email); return `<tr>
-            <td><div class="row" style="gap:10px">${UI.avatar(d.name)}<div><b>${esc(d.name)}</b>${d.standby ? ' <span class="tag sb-tag">สำรอง · ฉุกเฉินเท่านั้น</span>' : ''}${d.dorm ? ' <span class="tag dorm-tag">คนขับหอพัก · หลัง 18.00</span>' : ''}<small>${esc(d.phone || '-')}${d.active === false ? ' · <span style="color:var(--bad)">พักงาน</span>' : ''}</small></div></div></td>
+          <tbody>${ds.map(d => { const lv = lvNow(d);
+            const lvTag = lv ? ` <span class="tag lv-tag">${lv.from <= today ? 'กำลังลา' : 'จะลา'} ${lvRange(lv)} · ${esc(lv.reason)}${lv.subId ? ' · แทน: ' + esc(C.dName(lv.subId)) : ''}</span>` : '';
+            const mine = rt.filter(x => x.driverId === d.id); const avg = mine.length ? mine.reduce((s, x) => s + Object.values(x.scores).reduce((a, b) => a + b, 0) / 4, 0) / mine.length : 0; const u = d.email && S.user(d.email); return `<tr>
+            <td><div class="row" style="gap:10px">${UI.avatar(d.name)}<div><b>${esc(d.name)}</b>${d.standby ? ' <span class="tag sb-tag">สำรอง · ฉุกเฉินเท่านั้น</span>' : ''}${d.dorm ? ' <span class="tag dorm-tag">คนขับหอพัก · หลัง 18.00</span>' : ''}${lvTag}<small>${esc(d.phone || '-')}${d.active === false ? ' · <span style="color:var(--bad)">พักงาน</span>' : ''}</small></div></div></td>
             <td>${S.db.vehicles.filter(v => v.driverId === d.id).map(v => esc(v.name)).join(', ') || '<small>—</small>'}</td>
             <td>${d.licenseExpiry ? `${fmt.date(d.licenseExpiry)}<small>${daysTo(d.licenseExpiry) < 0 ? 'หมดอายุแล้ว' : `อีก ${daysTo(d.licenseExpiry)} วัน`}</small>` : '<small>—</small>'}</td>
             <td>${u ? `<b>${esc(S.usernameOf(u.email) || u.email)}</b><small>${u.active ? 'ใช้งานได้' : 'ปิดใช้งาน'}</small>` : `<button class="btn btn-ghost btn-xs" data-acct="${d.id}">${icon('key')} สร้างบัญชี</button>`}</td>
             <td>${mine.length ? `${C.stars(avg)} <small>${avg.toFixed(2)} (${mine.length} ครั้ง)</small>` : '<small>ยังไม่มี</small>'}</td>
-            <td class="r"><button class="icon-btn sm" data-ed="${d.id}" aria-label="แก้ไข">${icon('edit')}</button> <button class="icon-btn sm" data-del="${d.id}" aria-label="ลบ">${icon('trash')}</button></td></tr>`; }).join('')}</tbody>
-        </table></div></div>`,
+            <td class="r nw">${d.standby ? '' : `<button class="icon-btn sm" data-lv="${d.id}" aria-label="การลา / คนขับแทน" title="การลา / คนขับแทน">${icon('calendar')}</button> `}<button class="icon-btn sm" data-ed="${d.id}" aria-label="แก้ไข">${icon('edit')}</button> <button class="icon-btn sm" data-del="${d.id}" aria-label="ลบ">${icon('trash')}</button></td></tr>`; }).join('')}</tbody>
+        </table></div></div>
+        <div class="card" style="margin-top:16px"><div class="card-head"><h3>${icon('users')} คนขับชั่วคราว (มาช่วยขับแทน)</h3><span class="hint">ไม่มีบัญชี · ออก/กลับอัตโนมัติตามเวลา · ไม่นับ OT · ไม่ต้องประเมิน · ครูเห็นแค่ชื่อ</span></div>
+          ${temps.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>ชื่อ</th><th>เบอร์โทร (แอดมินเห็น)</th><th>ขับแทนแล้ว</th><th>ครั้งล่าสุด</th><th></th></tr></thead>
+          <tbody>${temps.map(d => { const ts = tripsOf(d.id), last = ts[0]; return `<tr>
+            <td><div class="row" style="gap:10px">${UI.avatar(d.name)}<div><b>${esc(d.name)}</b> <span class="tag tmp-tag">ชั่วคราว</span><small>${esc(d.position || '-')}${d.active === false ? ' · <span style="color:var(--bad)">ไม่ได้มาช่วยแล้ว</span>' : ''}</small></div></div></td>
+            <td>${d.tempPhone ? `<a class="link" href="tel:${esc(d.tempPhone)}">${esc(fmt.phone(d.tempPhone))}</a>` : '<small>—</small>'}</td>
+            <td>${ts.length} ครั้ง</td>
+            <td>${last ? `<a class="link" href="#/admin/requests/${last.r.id}">${last.r.id}</a><small>${fmt.date(last.r.startAt)}${last.a.sub && last.a.sub.forId ? ' · แทน ' + esc(C.dName(last.a.sub.forId)) : ''}</small>` : '<small>—</small>'}</td>
+            <td class="r nw"><button class="icon-btn sm" data-ed="${d.id}" aria-label="แก้ไข">${icon('edit')}</button> <button class="icon-btn sm" data-del="${d.id}" aria-label="ลบ">${icon('trash')}</button></td></tr>`; }).join('')}</tbody></table></div>`
+          : `<p class="hint" style="padding:4px 4px 8px">ยังไม่มี — กด "เพิ่มคนขับชั่วคราว" ด้านบน แล้วเลือกได้ตอนจัดรถ (กลุ่ม "คนขับชั่วคราว")</p>`}</div>`,
       mount(root) {
         root.addEventListener('click', async e => {
           if (e.target.closest('#addD')) { if (await driverModal()) App.render(); }
+          if (e.target.closest('#addT')) { if (await tempDriverModal()) App.render(); }
+          const lvb = e.target.closest('[data-lv]'); if (lvb) { let again = false; while (await leaveModal(S.driver(lvb.dataset.lv)) === 'again') again = true; if (again) App.render(); return; }
           const ed = e.target.closest('[data-ed]'); if (ed) { if (await driverModal(S.driver(ed.dataset.ed))) App.render(); }
           const dl = e.target.closest('[data-del]'); if (dl && await UI.confirm('ลบคนขับคนนี้?', { danger: true, ok: 'ลบ' })) S.deleteDriver(dl.dataset.del).then(() => UI.toast('ลบแล้ว')).catch(err => UI.toast(err.message, 'error'));
           const ac = e.target.closest('[data-acct]'); if (ac) { if (await accountModal({ driverId: ac.dataset.acct, roles: ['driver'] })) App.render(); }
@@ -1387,6 +1515,47 @@
       <div class="rt-sign"><div><p>ลงชื่อ ....................................... ผู้แจ้งผล</p><p>(.......................................)</p></div><div><p>ลงชื่อ ....................................... ผู้รับทราบ</p><p>(${esc(d.name)})</p></div></div></section>`).join('');
     return { html: summary + pages, title: `รายงานผลการประเมินคนขับ ${df ? C.dName(df) + ' ' : ''}${fmt.localDate(from)} ถึง ${fmt.localDate(to)}` };
   }
+  // ═════════ รายงานการขับแทน: งานที่คนขับชั่วคราวขับ หรือมีบันทึกว่าขับแทน (assignment.sub) ═════════
+  function subRows(per) {
+    const hrs = (a, b) => Math.max(0, (new Date(b) - new Date(a)) / 36e5);
+    return S.db.requests.filter(r => !['rejected', 'cancelled', 'revise', 'pending'].includes(r.status) && inPer(r.startAt, per))
+      .flatMap(r => (r.assignments || []).map(a => ({ r, a, d: S.driver(a.driverId) })).filter(x => x.a.sub || (x.d && x.d.temp)))
+      .map(x => { const done = x.a.departedAt && x.a.returnedAt; return { ...x, s: x.a.sub || {}, h: done ? hrs(x.a.departedAt, x.a.returnedAt) : hrs(x.r.startAt, x.r.endAt), real: !!done, km: x.a.odoStart != null && x.a.odoEnd != null ? x.a.odoEnd - x.a.odoStart : null }; })
+      .sort((a, b) => a.r.startAt.localeCompare(b.r.startAt));
+  }
+  const h1 = h => (Math.round(h * 10) / 10).toLocaleString('th-TH');
+  function subDoc(rows, per) {
+    const st = S.db.settings, to = per.to > new Date(2900, 0) ? new Date() : per.to, from = per.k === 'all' && rows.length ? new Date(rows[0].r.startAt) : per.from;
+    const by = subBy(rows);
+    return { title: `รายงานการขับแทน ${fmt.localDate(from)} ถึง ${fmt.localDate(to)}`, html: `<header class="pd-head"><img src="images/logo.png" alt=""><div><b>${esc(st.schoolName || '')}</b><span>${esc(st.division || '')} · ${esc(st.unit || 'งานยานพาหนะ')}</span></div></header>
+      <div class="pd-title">รายงานการขับรถแทน</div><div class="pd-sub">ตั้งแต่ ${fmt.dateLong(from)} ถึง ${fmt.dateLong(to)} · รวม ${rows.length} ครั้ง</div>
+      <h2>สรุปรายคน</h2><table class="pd-tbl"><thead><tr><th>คนขับแทน</th><th>ประเภท</th><th>ครั้ง</th><th>ชั่วโมง</th><th>ระยะทาง (กม.)</th></tr></thead>
+      <tbody>${by.map(x => `<tr><td>${esc(x.d ? x.d.name : '-')}</td><td>${x.d && x.d.temp ? 'ชั่วคราว' + (x.d.position ? ' · ' + esc(x.d.position) : '') : 'คนขับประจำ'}</td><td>${x.n}</td><td>${h1(x.h)}</td><td>${x.km ? fmt.num(x.km) : '-'}</td></tr>`).join('')}</tbody></table>
+      <h2>รายละเอียด</h2><table class="pd-tbl"><thead><tr><th>ที่</th><th>วันเวลา</th><th>เลขที่ / ปลายทาง</th><th>รถ</th><th>คนขับแทน</th><th>แทน</th><th>เหตุผล</th><th>ชม.</th><th>กม.</th></tr></thead>
+      <tbody>${rows.map((x, i) => `<tr><td>${i + 1}</td><td>${fmt.range(x.r.startAt, x.r.endAt)}</td><td>${x.r.id}<br>${esc(S.destName(x.r))}</td><td>${esc(C.vName(x.a.vehicleId))}</td><td>${esc(x.d ? x.d.name : '-')}</td><td>${x.s.forId ? esc(C.dName(x.s.forId)) : '-'}</td><td>${esc(x.s.reason || '-')}</td><td>${h1(x.h)}${x.real ? '' : '*'}</td><td>${x.km != null ? fmt.num(x.km) : '-'}</td></tr>`).join('')}</tbody></table>
+      <p style="font-size:9pt;color:#555;margin-top:6px">* ชั่วโมงตามเวลาที่ขอใช้รถ (ยังไม่มีเวลาออก/กลับจริง)</p>` };
+  }
+  const subBy = rows => { const m = new Map(); rows.forEach(x => { const k = x.a.driverId || '-'; const o = m.get(k) || { d: x.d, n: 0, h: 0, km: 0 }; o.n++; o.h += x.h; o.km += x.km || 0; m.set(k, o); }); return [...m.values()].sort((a, b) => b.n - a.n); };
+  Pages.adminSubs = ({ query }) => {
+    query = { p: 'month', ...query };
+    const per = periodOf(query), hist = S.needHistory(per.from), rows = subRows(per), by = subBy(rows);
+    return {
+      layout: 'admin',
+      html: `${head('รายงาน', 'การขับแทน', `${per.label} · ${rows.length} ครั้ง · คนขับชั่วคราว และงานที่บันทึกว่าขับแทน`, `<button class="btn btn-primary btn-sm" id="sbPdf" ${rows.length ? '' : 'disabled'}>${icon('download')} ดาวน์โหลด PDF</button><button class="btn btn-ghost btn-sm" id="sbPrint" ${rows.length ? '' : 'disabled'}>${icon('printer')} พิมพ์</button>`)}
+        ${periodBar('#/admin/subs', per, query)}${histNote(hist)}
+        <div class="card" style="margin-bottom:16px"><div class="card-head"><h3>${icon('users')} สรุปรายคน</h3></div>
+          ${by.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>คนขับแทน</th><th>ครั้ง</th><th>ชั่วโมง</th><th>ระยะทาง</th></tr></thead><tbody>${by.map(x => `<tr><td><b>${esc(x.d ? x.d.name : '-')}</b>${x.d && x.d.temp ? ' <span class="tag tmp-tag">ชั่วคราว</span>' : ''}</td><td>${x.n}</td><td>${h1(x.h)} ชม.</td><td>${x.km ? fmt.num(x.km) + ' กม.' : '-'}</td></tr>`).join('')}</tbody></table></div>` : UI.empty('ไม่มีการขับแทนในช่วงนี้')}</div>
+        ${rows.length ? `<div class="card"><div class="card-head"><h3>${icon('list')} รายละเอียด</h3></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>วันเวลา</th><th>งาน</th><th>รถ</th><th>คนขับแทน</th><th>แทน</th><th>เหตุผล</th><th>ชม.</th><th>กม.</th></tr></thead>
+          <tbody>${rows.slice().reverse().map(x => `<tr class="click" data-href="#/admin/requests/${x.r.id}"><td class="nw">${fmt.range(x.r.startAt, x.r.endAt)}</td><td><b>${x.r.id}</b><small>${esc(S.destName(x.r))}</small></td><td>${esc(C.vName(x.a.vehicleId))}</td><td>${esc(x.d ? x.d.name : '-')}</td><td>${x.s.forId ? esc(C.dName(x.s.forId)) : '-'}</td><td>${esc(x.s.reason || '-')}</td><td>${h1(x.h)}${x.real ? '' : '<small>ตามแผน</small>'}</td><td>${x.km != null ? fmt.num(x.km) : '-'}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`,
+      mount(root) {
+        bindPeriod(root, '#/admin/subs', query);
+        const po = t => ({ title: t, fitWidth: '186mm' });
+        $('#sbPdf', root).addEventListener('click', e => { const d = subDoc(rows, per); UI.busy(e.currentTarget, () => UI.savePdf(d.html, po(d.title))); });
+        $('#sbPrint', root).addEventListener('click', () => { const d = subDoc(rows, per); UI.printDoc(d.html, { ...po(d.title), footLeft: d.title }); });
+        root.addEventListener('click', e => { const tr = e.target.closest('tr[data-href]'); if (tr) location.hash = tr.dataset.href; });
+      }
+    };
+  };
   Pages.adminRatings = ({ query }) => {
     const per = periodOf(query), df = query.d || '';
     const hist = S.needHistory(per.from);
@@ -1717,7 +1886,8 @@
           const miss = assignments.filter(a => !a.driverId).length;
           const conf = assignments.flatMap(a => S.vehicleConflicts(a.vehicleId, s0, e0, null, ws));
           const dconf = assignments.flatMap(a => a.driverId ? S.driverConflicts(a.driverId, s0, e0, null, ws) : []);
-          const warn = [miss ? `ยังไม่ระบุคนขับ ${miss} คัน` : '', conf.length ? 'มีรถที่ชนเวลากับงานอื่น / ซ่อมบำรุง / อยู่ที่อู่' : '', dconf.length ? 'มีคนขับที่ติดงานอื่นในช่วงเวลานี้' : '', S.seatsOf(assignments) < (+f.teachers.value || 0) + (+f.students.value || 0) ? 'ที่นั่งรวมน้อยกว่าจำนวนผู้เดินทาง' : ''].filter(Boolean);
+          const lvN = assignments.filter(a => a.driverId && S.leaveOf(a.driverId, s0, e0, ws)).length;
+          const warn = [miss ? `ยังไม่ระบุคนขับ ${miss} คัน` : '', lvN ? `มีคนขับที่ลาในช่วงเวลานี้ ${lvN} คน` : '', conf.length ? 'มีรถที่ชนเวลากับงานอื่น / ซ่อมบำรุง / อยู่ที่อู่' : '', dconf.length ? 'มีคนขับที่ติดงานอื่นในช่วงเวลานี้' : '', S.seatsOf(assignments) < (+f.teachers.value || 0) + (+f.students.value || 0) ? 'ที่นั่งรวมน้อยกว่าจำนวนผู้เดินทาง' : ''].filter(Boolean);
           if (warn.length && !(await UI.confirm(`<b>โปรดตรวจสอบ:</b><br>• ${warn.join('<br>• ')}<br><br>ต้องการบันทึกต่อหรือไม่?`, { title: 'คำเตือน', ok: 'บันทึกต่อ' }))) return false;
         }
         const total = await Maps.tripTotal(dests).catch(() => ({ km: 0, mins: 0 }));

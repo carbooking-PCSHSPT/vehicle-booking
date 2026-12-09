@@ -2697,3 +2697,19 @@ html:not(.vm-adm) .vm-pick, html:not(.vm-adm) .vm-sep { display: none !important
 .shop-row b { font: 600 1rem var(--font-display); }
 .shop-row small { font-size: .82rem; color: #8a5a12; }
 .shop-row .btn { flex: none; white-space: nowrap; min-height: 44px; }
+
+/* ═══ คนขับชั่วคราว / ขับแทน / การลา ═══ */
+.tmp-tag { background: #fff7e6 !important; color: #b45309 !important; font-size: .72rem; }
+.lv-tag { background: #f3e8ff !important; color: #7e22ce !important; font-size: .72rem; }
+.av-sub { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: #fff7e6; border: 1px dashed #f5c26b; }
+.av-sub[hidden] { display: none; }
+.av-sub .av-sub-l { font-size: .8rem; font-weight: 600; color: #b45309; display: inline-flex; align-items: center; gap: 4px; }
+.av-sub select, .av-sub input[type=text] { flex: 1 1 180px; width: auto; }
+.av-sub input[hidden] { display: none; }
+.sub-tag { display: block; margin-top: 3px; color: #b45309 !important; font-size: .76rem; }
+.lv-list { display: grid; gap: 8px; }
+.lv-item { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.lv-item.past { opacity: .55; }
+.lv-item small { display: block; color: var(--muted); }
+.odo-est { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 99px; background: #fff7e6; color: #b45309; font-size: .68rem; font-style: normal; }
+.tmp-box { margin-bottom: 16px; line-height: 1.7; }

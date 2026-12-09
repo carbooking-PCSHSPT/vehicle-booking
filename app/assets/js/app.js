@@ -24,7 +24,7 @@ const C = (() => {
   const stars = n => `<span class="stars-show" aria-label="${(+n || 0).toFixed(1)} ดาว">${[1, 2, 3, 4, 5].map(i => `<span class="${i <= Math.round(n) ? '' : 'off'}">${icon('star')}</span>`).join('')}</span>`;
   const vName = id => { const v = S().vehicle(id); return v ? v.name : '—'; };
   const vPlate = id => { const v = S().vehicle(id); return v ? v.plate : ''; };
-  const dName = id => { const d = S().driver(id); return d ? d.name : 'ยังไม่ระบุคนขับ'; };
+  const dName = id => { const d = S().driver(id); return d ? d.name + (d.temp ? ' (คนขับแทน)' : '') : 'ยังไม่ระบุคนขับ'; };   // คนขับชั่วคราว: ไม่มีเบอร์ใน phone → ครูเห็นแค่ชื่อ
   const dPhone = id => { const d = S().driver(id); return d ? d.phone : ''; };
 
   // บัตรคำขอแบบรายการ
@@ -312,7 +312,7 @@ const C = (() => {
       return `<div class="assign">
         <div class="assign-top"><b>${icon(kindIcon(v.kind))}${esc(v.name || '—')} <small class="muted" style="font-weight:400">${esc(v.plate || '')} · ${v.seats || 0} ที่นั่ง</small></b><span class="pill tone-${a.status === 'ontrip' ? 'live pulse' : a.status === 'returned' ? 'done' : 'ok'}">${S().ASSIGN[a.status]}</span></div>
         <div class="row" style="gap:16px;font-size:.88rem">
-          <span>${icon('wheel')} ${d ? esc(d.name) : 'ยังไม่ระบุคนขับ'}${d && d.phone ? ` · <a class="link" href="tel:${esc(d.phone)}">${esc(fmt.phone(d.phone))}</a>` : ''}</span>
+          <span>${icon('wheel')} ${esc(dName(a.driverId))}${d && d.phone ? ` · <a class="link" href="tel:${esc(d.phone)}">${esc(fmt.phone(d.phone))}</a>` : ''}</span>
           ${a.departedAt ? `<span class="muted">ออก ${fmt.when(a.departedAt)}</span>` : ''}${a.returnedAt ? `<span class="muted">กลับ ${fmt.when(a.returnedAt)}</span>` : ''}
           ${km != null ? `<span class="muted">${icon('gauge')} ${fmt.num(km)} กม. (ไมล์ ${fmt.num(a.odoStart)} → ${fmt.num(a.odoEnd)})</span>` : ''}
         </div>
@@ -710,7 +710,7 @@ const App = (() => {
     ['/admin', 'adminHome', 'back'], ['/admin/requests', 'adminRequests', 'admin'], ['/admin/requests/:id', 'adminRequest', 'admin'], ['/admin/esign', 'adminEsign', 'back'],
     ['/admin/new', 'adminNew', 'admin'], ['/admin/roster', 'adminRoster', 'admin'], ['/admin/vehicles', 'adminVehicles', 'admin'], ['/admin/vehicles/:id', 'adminVehicle', 'admin'],
     ['/admin/drivers', 'adminDrivers', 'admin'], ['/admin/users', 'adminUsers', 'admin'], ['/admin/expenses', 'adminExpenses', 'admin'],
-    ['/admin/ratings', 'adminRatings', 'back'], ['/admin/stats', 'adminStats', 'back'], ['/admin/settings', 'adminSettings', 'admin'], ['/admin/support', 'adminSupport', 'admin']
+    ['/admin/ratings', 'adminRatings', 'back'], ['/admin/subs', 'adminSubs', 'admin'], ['/admin/stats', 'adminStats', 'back'], ['/admin/settings', 'adminSettings', 'admin'], ['/admin/support', 'adminSupport', 'admin']
   ];
   function match(path) {
     for (const [pat, page, auth] of ROUTES) {
