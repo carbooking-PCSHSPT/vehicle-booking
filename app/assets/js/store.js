@@ -110,6 +110,7 @@ const Store = (() => {
       schoolName: 'โรงเรียนวิทยาศาสตร์จุฬาภรณราชวิทยาลัย ปทุมธานี',
       schoolNameEn: 'Princess Chulabhorn Science High School Pathum Thani',
       division: 'ฝ่ายบริหารงานทั่วไป', unit: 'งานยานพาหนะ',
+      bookCutoff: '16:20',   // จองไปวันพรุ่งนี้ได้ถึงเวลานี้ (HH:MM) · LINE สรุปคำขอใหม่ส่งหลังเวลานี้ 10 นาที
       leadDays: 2,
       school: { name: 'โรงเรียนวิทยาศาสตร์จุฬาภรณราชวิทยาลัย ปทุมธานี', lat: 14.0436, lng: 100.3773, address: 'ลาดหลุมแก้ว ปทุมธานี' },
       // หมวดงาน (แอดมินแก้ไขได้) — เก็บรหัสหมวดในคำขอ เปลี่ยนชื่อภายหลังสถิติยังถูกต้อง
@@ -1072,15 +1073,17 @@ const Store = (() => {
     pickup: String(x.pickup || '').trim(), contactPhone: String(x.contactPhone || '').trim(), note: String(x.note || '').trim(), attachments: x.attachments || []
   });
   // กฎขอล่วงหน้า: งานประจำ = อย่างน้อย quickHours ชั่วโมง · หมวดอื่น = อย่างน้อย leadDays วัน
-  // วันเดินทางที่เร็วที่สุดที่ยังจองได้: ก่อนเที่ยง = พรุ่งนี้ · หลังเที่ยง = มะรืนนี้
-  const BOOK_CUTOFF_H = 12;
-  function earliestTripDay(now = new Date()) { const d = startOfDay(now); d.setDate(d.getDate() + (now.getHours() < BOOK_CUTOFF_H ? 1 : 2)); return d; }
+  // วันเดินทางที่เร็วที่สุดที่ยังจองได้: ก่อนเวลาปิดรับจอง (ตั้งค่า → bookCutoff, ค่าเริ่มต้น 16.20) = พรุ่งนี้ · หลังจากนั้น = มะรืนนี้
+  const DEFAULT_CUTOFF = '16:20';
+  function cutoffMin() { const m = String((db.settings || {}).bookCutoff || DEFAULT_CUTOFF).match(/^(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : 16 * 60 + 20; }
+  const cutoffText = () => { const n = cutoffMin(); return `${Math.floor(n / 60)}.${String(n % 60).padStart(2, '0')}`; };   // เช่น "16.20"
+  function earliestTripDay(now = new Date()) { const d = startOfDay(now); d.setDate(d.getDate() + (now.getHours() * 60 + now.getMinutes() < cutoffMin() ? 1 : 2)); return d; }
   function checkLead(x) {
     const day = startOfDay(x.startAt);
     if (day < earliestTripDay()) {
       const due = new Date(day); due.setDate(due.getDate() - 1);
       const th = d => d.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'short' });
-      throw new Error(`ไป${th(day)} ต้องจองภายใน${th(due)} เวลา 12.00 น. — เลยเวลาจองแล้ว กรุณาโทรหาแอดมิน`);
+      throw new Error(`ไป${th(day)} ต้องจองภายใน${th(due)} เวลา ${cutoffText()} น. — เลยเวลาจองแล้ว กรุณาโทรหาแอดมิน`);
     }
   }
   // แยกคำขอเป็นหลายงาน: ขาส่ง + ขารับ (droppick) · ไป-กลับทุกวัน = งานรายวัน (เวลาแต่ละวันปรับได้)
@@ -1135,7 +1138,7 @@ const Store = (() => {
     vehicleState, vehicleConflicts, driverConflicts, destName, passengers, seatsOf, overlap, sameDay, rollup,
     SUB_REASONS, isTemp, leaveOf, leaveJobs,
     TRIP, TRIP_UI, tripType, tripUI, tripLabel, windows, tripTag, paxText,
-    DEFAULT_QUICK, isQuickCat, quickHours, earliestTripDay, isOutside, needsMemo, memoDebts, userByName,
+    DEFAULT_QUICK, isQuickCat, quickHours, earliestTripDay, cutoffText, isOutside, needsMemo, memoDebts, userByName,
     needsSign, memoSigners, signerRoles, needsMySign,
     // ลายเซ็น: อ่านจากแคช (ใช้ตอนวาดเอกสาร) / โหลดล่วงหน้า / บันทึกของตัวเอง
     sigOf: email => sigCache.get(String(email || '').toLowerCase()) || null,
@@ -1248,7 +1251,7 @@ const Store = (() => {
       if (input.tripType === 'droppick' || (input.tripType === 'daily' && cur.group)) throw new Error('เปลี่ยนเป็นแบบนี้ในคำขอเดิมไม่ได้ — ยกเลิกแล้วส่งคำขอใหม่');
       const x = cleanReqInput(input);
       checkCat(x);
-      // แก้ไขคำขอเดิม (เช่น แอดมินส่งกลับให้แก้) ไม่ติดกติกาจองก่อน 12.00 — ตรวจเฉพาะเมื่อเลื่อนวันเดินทางให้เร็วขึ้น
+      // แก้ไขคำขอเดิม (เช่น แอดมินส่งกลับให้แก้) ไม่ติดกติกาเวลาปิดรับจอง — ตรวจเฉพาะเมื่อเลื่อนวันเดินทางให้เร็วขึ้น
       if (!admin && startOfDay(x.startAt) < startOfDay(cur.startAt)) checkLead(x);
       x.attachments = await A.upload(x.attachments, MEMO(id));
       const r = await mutateReq(id, r => {

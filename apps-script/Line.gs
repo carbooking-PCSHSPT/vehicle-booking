@@ -4,7 +4,7 @@
  *   🚨 งานฉุกเฉินนำส่งผู้ป่วย      ทันที ทุกเวลา (เว็บสั่งส่งตอนกด · รอบตรวจ 10 นาทีสำรอง)
  *   🛒 คนขับออกซื้อ/รับของ          ทันที ทุกเวลา
  *   ☀️ สรุปเช้า 08.00               งานวันนี้ (เรียงตามเวลา) · รถไม่ว่าง (ค้างคืน/ซ่อม/ยังไม่กลับ) · เอกสารใกล้หมดอายุ · โควตา
- *   📋 สรุปคำขอใหม่ 13.00           คำขอ/คำสั่ง ผอ. ที่เข้ามาตั้งแต่ 13.00 วันก่อน (ไม่มีคำขอใหม่ = ไม่ส่ง)
+ *   📋 สรุปคำขอใหม่ (ปิดรับจอง+10 นาที) คำขอ/คำสั่ง ผอ. ที่เข้ามาตั้งแต่สรุปรอบก่อน (ไม่มีคำขอใหม่ = ไม่ส่ง)
  *
  * โควตา: LINE นับข้อความตาม "จำนวนคนในกลุ่ม" (ส่ง 1 ครั้งเข้ากลุ่ม 5 คน = 5 ข้อความ) — ดูยอดท้ายสรุปเช้า
  * ติดตั้ง (README-ติดตั้ง.md ขั้นตอนที่ 12):  LINE_TOKEN ในคุณสมบัติของสคริปต์ → Run lineSetup() → ผูกกลุ่ม → Run lineTest()
@@ -14,7 +14,7 @@ const LINE_CONFIG = {
   MEDICAL: true,          // 🚨 งานฉุกเฉิน (ทันที)
   SUPPLY: true,           // 🛒 ออกซื้อ/รับของ (ทันที)
   MORNING_HOUR: 8,        // ☀️ สรุปเช้า (ส่งรอบแรกหลังเวลานี้)
-  NOON_HOUR: 13,          // 📋 สรุปคำขอใหม่
+  NEW_AFTER_MIN: 10,      // 📋 สรุปคำขอใหม่ = หลังเวลาปิดรับจอง (เว็บ: ตั้งค่า → ปิดรับจองของวันพรุ่งนี้ ค่าเริ่มต้น 16:20) กี่นาที
   DOC_DAYS: 30,           // 📄 เอกสารที่จะหมดอายุภายในกี่วัน (ในสรุปเช้า)
   MAX_ROWS: 25            // จำนวนงานสูงสุดในการ์ดเดียว (เกินนี้บอก "และอีก N งาน")
 };
@@ -34,7 +34,7 @@ function lineSetup() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (['lineTick', 'lineDaily'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('lineTick').timeBased().everyMinutes(10).create();
   Logger.log('บอท: ' + bot.displayName + ' (' + bot.basicId + ')');
-  Logger.log('ตั้งเวลาแล้ว: ตรวจทุก 10 นาที · สรุปเช้า ' + LINE_CONFIG.MORNING_HOUR + ':00 · สรุปคำขอใหม่ ' + LINE_CONFIG.NOON_HOUR + ':00 · งานฉุกเฉิน/ซื้อของ แจ้งทันที');
+  Logger.log('ตั้งเวลาแล้ว: ตรวจทุก 10 นาที · สรุปเช้า ' + LINE_CONFIG.MORNING_HOUR + ':00 · สรุปคำขอใหม่ ' + Math.floor(newSummaryMin() / 60) + ':' + ('0' + newSummaryMin() % 60).slice(-2) + ' · งานฉุกเฉิน/ซื้อของ แจ้งทันที');
   Logger.log('ผูกกลุ่ม: ดึงบอทเข้ากลุ่มไลน์ แล้วพิมพ์ในกลุ่มว่า   ผูกกลุ่ม ' + p.getProperty('LINE_BIND_CODE'));
   Logger.log('กลุ่มที่ผูกอยู่ตอนนี้: ' + (p.getProperty('LINE_GROUP_ID') || '(ยังไม่ได้ผูก)'));
 }
@@ -61,7 +61,7 @@ function lineWebhook(body) {
     if (!/^ผูกกลุ่ม/.test(text)) return;
     if (!code || text.replace(/\s+/g, ' ') !== 'ผูกกลุ่ม ' + code) return lineReply(ev.replyToken, '❌ รหัสไม่ถูกต้อง');
     p.setProperty('LINE_GROUP_ID', src.groupId);
-    lineReply(ev.replyToken, '✅ ผูกกลุ่มนี้กับระบบยานพาหนะแล้ว\n🚨 งานฉุกเฉิน · 🛒 ซื้อ/รับของ แจ้งทันที\n☀️ สรุปงานวันนี้ ' + LINE_CONFIG.MORNING_HOUR + '.00 น. · 📋 สรุปคำขอใหม่ ' + LINE_CONFIG.NOON_HOUR + '.00 น.');
+    lineReply(ev.replyToken, '✅ ผูกกลุ่มนี้กับระบบยานพาหนะแล้ว\n🚨 งานฉุกเฉิน · 🛒 ซื้อ/รับของ แจ้งทันที\n☀️ สรุปงานวันนี้ ' + LINE_CONFIG.MORNING_HOUR + '.00 น. · 📋 สรุปคำขอใหม่ ' + Math.floor(newSummaryMin() / 60) + '.' + ('0' + newSummaryMin() % 60).slice(-2) + ' น.');
   });
   return json({ ok: true });
 }
@@ -72,7 +72,7 @@ function lineNotifyNow(id) {
   const r = fsGet('requests/' + encodeURIComponent(id));
   if (!r || Date.now() - new Date(r.createdAt || 0).getTime() > 2 * 36e5) return false;   // เฉพาะงานที่เพิ่งสร้าง
   const k = kindOf(r);
-  if (k !== 'med' && k !== 'sup') return false;   // คำขอใหม่ → รอสรุป 13.00
+  if (k !== 'med' && k !== 'sup') return false;   // คำขอใหม่ → รอสรุปหลังปิดรับจอง
   return withLock(function () {
     if (wasSent(k, r.id)) return false;
     const ok = sendOne(k, r, refData());
@@ -104,13 +104,13 @@ function sendOne(k, r, ref) {
       fxKV('ที่', s.shop || destText(r), true)].concat(s.dept ? [fxKV('ให้', s.dept)] : []).concat([fxKV('รถ', car), fxKV('คนขับ', drv)])));
 }
 
-// ───────── ตรวจทุก 10 นาที: สรุปเช้า · สรุปเที่ยง · สำรองงานฉุกเฉิน/ซื้อของ ─────────
+// ───────── ตรวจทุก 10 นาที: สรุปเช้า · สรุปคำขอใหม่ (หลังปิดรับจอง) · สำรองงานฉุกเฉิน/ซื้อของ ─────────
 function lineTick() {
   const p = PropertiesService.getScriptProperties();
   if (!p.getProperty('LINE_GROUP_ID')) return;
   const h = hourNow(), today = todayKey();
   if (h >= LINE_CONFIG.MORNING_HOUR && p.getProperty('LINE_MORNING_DATE') !== today) lineMorning(false);
-  if (h >= LINE_CONFIG.NOON_HOUR && p.getProperty('LINE_NOON_DATE') !== today) lineNoon(false);
+  if (h >= 12 && p.getProperty('LINE_NOON_DATE') !== today && minNow() >= newSummaryMin()) lineNoon(false);
   withLock(function () {
     // 🚨 🛒 ที่ยังไม่ได้แจ้ง (เช่น เว็บส่งไม่ถึงเพราะเน็ตหลุด)
     const since = p.getProperty('LINE_LAST_MED') || new Date().toISOString();
@@ -189,7 +189,7 @@ function lineMorning(force) {
   });
 }
 
-// ───────── 📋 สรุปคำขอใหม่ 13.00 ─────────
+// ───────── 📋 สรุปคำขอใหม่ (หลังเวลาปิดรับจอง) ─────────
 function lineNoon(force) {
   const p = PropertiesService.getScriptProperties();
   if (!p.getProperty('LINE_GROUP_ID')) return;
@@ -276,6 +276,12 @@ function markSent(keys) {
   PropertiesService.getScriptProperties().setProperty('LINE_SENT', JSON.stringify(sentList().concat(keys).slice(-300)));
 }
 function hourNow() { return Number(Utilities.formatDate(new Date(), TZ, 'H')); }
+function minNow() { return hourNow() * 60 + Number(Utilities.formatDate(new Date(), TZ, 'm')); }
+// เวลาส่งสรุปคำขอใหม่ (นาทีของวัน) = เวลาปิดรับจองในหน้าตั้งค่า + NEW_AFTER_MIN
+function newSummaryMin() {
+  const m = String((fsGet('config/settings') || {}).bookCutoff || '16:20').match(/^(\d{1,2}):(\d{2})/);
+  return (m ? Number(m[1]) * 60 + Number(m[2]) : 16 * 60 + 20) + LINE_CONFIG.NEW_AFTER_MIN;
+}
 function todayKey() { return Utilities.formatDate(new Date(), TZ, 'yyyyMMdd'); }
 
 // ───────── LINE API ─────────

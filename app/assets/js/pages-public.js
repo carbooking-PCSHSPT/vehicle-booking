@@ -305,7 +305,7 @@
   }
   // ═════════ ฟอร์มขอใช้รถ (ใช้ร่วมกับแอดมินบันทึกเร่งด่วน) ═════════
   function requestFormHTML(r, { admin = false, copies = [] } = {}) {
-    const minD = S.earliestTripDay();   // จองก่อน 12.00 น. ของวันก่อนเดินทาง
+    const minD = S.earliestTripDay();   // จองก่อนเวลาปิดรับจอง (ตั้งค่า) ของวันก่อนเดินทาง
     const v = r || {};
     return `
       ${!admin && copies.length ? `<div class="form-section"><h3>${icon('copy')} คัดลอกจากคำขอเดิม <span class="hint" style="font-weight:400">(สำหรับงานที่ไปซ้ำบ่อย)</span></h3>
@@ -357,7 +357,7 @@
         <div class="note-box warn-y" id="timeWarn" hidden style="margin-top:10px"></div>
         <div class="note-box navy" id="onewayNote" hidden style="margin-top:12px">${icon('info')}<div><b>ต้องไปรับกลับในภายหลังด้วย?</b> เลือก <b>"ไปส่ง · แล้วไปรับกลับทีหลัง"</b> แทน — กรอกครั้งเดียวได้ทั้งขาส่งและขารับ</div></div>
         <div class="note-box navy" id="pickNote" hidden style="margin-top:12px">${icon('info')}<div><b>ไปรับอย่างเดียว:</b> "เวลารถออก" = เวลารถออกจากโรงเรียน (เผื่อเวลาเดินทางให้ถึงจุดรับทัน) · ระบุ<b>เวลานัดรับที่ปลายทาง</b>ในช่องหมายเหตุ</div></div>
-        ${!admin ? (() => { const th = d => d.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' }); return `<div class="lead-rule" id="leadHint">${icon('clock')}<div><b>จองก่อน 12.00 น. ของวันก่อนเดินทาง</b><small>เช่น ไปวันที่ 18 ต้องจองภายในวันที่ 17 เวลา 12.00 น. · ตอนนี้จองได้ตั้งแต่วัน<b>${th(minD)}</b> เป็นต้นไป · ด่วนกว่านี้โทรหาแอดมิน</small></div></div>`; })() : ''}</div>
+        ${!admin ? (() => { const th = d => d.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' }); return `<div class="lead-rule" id="leadHint">${icon('clock')}<div><b>จองก่อน ${S.cutoffText()} น. ของวันก่อนเดินทาง</b><small>เช่น ไปวันที่ 18 ต้องจองภายในวันที่ 17 เวลา ${S.cutoffText()} น. · ตอนนี้จองได้ตั้งแต่วัน<b>${th(minD)}</b> เป็นต้นไป · ด่วนกว่านี้โทรหาแอดมิน</small></div></div>`; })() : ''}</div>
       <div class="form-section"><h3><span class="n">4</span>ผู้เดินทาง</h3>
         <div class="grid3">
           <div class="field"><label>จำนวนครู/บุคลากร <b class="req">*</b></label><input name="teachers" type="number" min="0" required value="${v.teachers ?? 1}"></div>
