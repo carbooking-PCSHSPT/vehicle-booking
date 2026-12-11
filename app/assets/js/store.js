@@ -139,7 +139,15 @@ const Store = (() => {
     overnight: { label: 'ไปหลายวัน ค้างคืน', icon: 'moon', hint: 'รถและคนขับอยู่กับคณะตลอด ค้างคืนที่ปลายทาง' },
     daily: { label: 'ไปหลายวัน ไป-กลับทุกวัน', icon: 'refresh', hint: 'ไม่ค้างคืน รถออกและกลับโรงเรียนทุกวัน ตามเวลาเดียวกัน' }
   };
-  const tripType = r => TRIP[r.tripType] ? r.tripType : (sameDay(r.startAt, r.endAt) ? 'day' : 'overnight');
+  // กลับหลังเที่ยงคืน: งานวันเดียว/ไปส่ง/ไปรับ ที่กลับถึงโรงเรียนวันถัดไปไม่เกิน 06:00 น. (เช่น รับที่สนามบิน 22:30 → 02:30)
+  const LATE_BACK_MIN = 6 * 60;
+  function pastMidnight(a, b) {
+    const s = new Date(a), e = new Date(b);
+    if (!(e > s) || sameDay(s, e)) return false;
+    const n = new Date(s); n.setHours(0, 0, 0, 0); n.setDate(n.getDate() + 1);
+    return sameDay(n, e) && e.getHours() * 60 + e.getMinutes() <= LATE_BACK_MIN;
+  }
+  const tripType = r => TRIP[r.tripType] ? r.tripType : (sameDay(r.startAt, r.endAt) || pastMidnight(r.startAt, r.endAt) ? 'day' : 'overnight');
   // ตัวเลือกในแบบฟอร์ม: แยก "ไปส่ง" กับ "ไปรับ" ให้ชัด (เก็บเป็น tripType 'oneway' + onewayDir 'drop' | 'pick')
   const TRIP_UI = {
     day: TRIP.day,
@@ -170,7 +178,9 @@ const Store = (() => {
     const t = tripType(r), n = Math.round((new Date(new Date(r.endAt).toDateString()) - new Date(new Date(r.startAt).toDateString())) / 864e5) + 1;
     if (t === 'overnight') return { cls: 'night', icon: 'moon', text: `ค้างคืน ${n} วัน ${n - 1} คืน` };
     if (t === 'daily') return { cls: 'navy', icon: 'refresh', text: `ไป-กลับทุกวัน ${n} วัน` };
-    if (t === 'oneway') return r.onewayDir === 'pick' ? { cls: '', icon: 'arrowDL', text: 'ไปรับอย่างเดียว' } : r.onewayDir === 'drop' ? { cls: '', icon: 'arrowUR', text: 'ไปส่งอย่างเดียว' } : { cls: '', icon: 'arrowUR', text: 'ไปส่ง/รับอย่างเดียว' };
+    const late = !sameDay(r.startAt, r.endAt) ? ' · กลับหลังเที่ยงคืน' : '';
+    if (t === 'oneway') return r.onewayDir === 'pick' ? { cls: late ? 'night' : '', icon: 'arrowDL', text: 'ไปรับอย่างเดียว' + late } : r.onewayDir === 'drop' ? { cls: late ? 'night' : '', icon: 'arrowUR', text: 'ไปส่งอย่างเดียว' + late } : { cls: late ? 'night' : '', icon: 'arrowUR', text: 'ไปส่ง/รับอย่างเดียว' + late };
+    if (late) return { cls: 'night', icon: 'moon', text: 'กลับหลังเที่ยงคืน' };
     return null;
   }
   function rollup(r) {
@@ -1061,7 +1071,7 @@ const Store = (() => {
     totalKm: +x.totalKm || 0, totalMins: +x.totalMins || 0,
     startAt: new Date(x.startAt).toISOString(), endAt: new Date(x.endAt).toISOString(),
     ...(() => {
-      const one = sameDay(x.startAt, x.endAt);
+      const one = sameDay(x.startAt, x.endAt) || (['day', 'drop', 'pick', 'oneway'].includes(x.tripType) && pastMidnight(x.startAt, x.endAt));
       // วันเดียว: ไป-กลับ หรือ ไปส่ง/รับอย่างเดียว · หลายวัน: ค้างคืน หรือ ไป-กลับทุกวัน
       // แบบฟอร์มส่งค่า drop / pick มา (หรือ oneway + onewayDir จากข้อมูลเดิม)
       const ow = ['drop', 'pick', 'oneway'].includes(x.tripType);
@@ -1137,7 +1147,7 @@ const Store = (() => {
     categories, catOf, catName, CAT_ICONS, DEFAULT_CATS,
     vehicleState, vehicleConflicts, driverConflicts, destName, passengers, seatsOf, overlap, sameDay, rollup,
     SUB_REASONS, isTemp, leaveOf, leaveJobs,
-    TRIP, TRIP_UI, tripType, tripUI, tripLabel, windows, tripTag, paxText,
+    TRIP, TRIP_UI, tripType, tripUI, pastMidnight, LATE_BACK_MIN, tripLabel, windows, tripTag, paxText,
     DEFAULT_QUICK, isQuickCat, quickHours, earliestTripDay, cutoffText, isOutside, needsMemo, memoDebts, userByName,
     needsSign, memoSigners, signerRoles, needsMySign,
     // ลายเซ็น: อ่านจากแคช (ใช้ตอนวาดเอกสาร) / โหลดล่วงหน้า / บันทึกของตัวเอง

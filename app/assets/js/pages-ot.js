@@ -12,6 +12,7 @@
      วันที่มีทั้งงานปกติและงานฉุกเฉิน ใช้ฝั่งที่ได้มากกว่า (ไม่รวมกัน)
    - เวรเย็น จ.–ศ. (สัปดาห์ละ 1 คน อยู่ถึง 18.00) และเวรวันอาทิตย์ (อยู่ถึง 16.30): เป็นตารางเวรเท่านั้น ไม่มีค่าตอบแทนจากการอยู่เวร
    - งานค้างคืน/หลายวัน: ไม่คิด (เจ้าของงานเบิกเบี้ยเลี้ยงคนขับเอง) · ไม่มีวันหยุดนักขัตฤกษ์พิเศษ
+   - งานวันเดียวที่กลับหลังเที่ยงคืน (ไม่เกิน 06.00 เช่น รับสนามบิน 22.30–02.30): คิดเป็นช่วงเย็นของวันที่ออก (16.30 → กลับถึง ไม่เกิน 3 ชม.)
    ═══════════════════════════════════════════════════════════ */
 (() => {
   'use strict';
@@ -47,7 +48,7 @@
         if (a.driverId !== driverId || !a.departedAt || !a.returnedAt) return;
         const dep = new Date(a.departedAt), ret = new Date(a.returnedAt);
         if (r.garbage) return;   // รถขนขยะ: ไม่คิดค่าล่วงเวลา
-        const multi = !r.medical && fmt.localDate(r.startAt) !== fmt.localDate(r.endAt);   // งานค้างคืน/หลายวัน → ไม่คิด
+        const multi = !r.medical && fmt.localDate(r.startAt) !== fmt.localDate(r.endAt) && !S.pastMidnight(r.startAt, r.endAt);   // งานค้างคืน/หลายวัน → ไม่คิด (กลับหลังเที่ยงคืนไม่เกิน 06.00 = งานวันเดียว คิดตามวันที่ออก)
         const night = !!r.medical && dorm && minOfDay(dep) < MORN_END;   // คนขับหอพัก: ออกก่อน 05.00 = เวรของคืนก่อนหน้า
         out.push({ r, a, i, dep, ret, multi, med: !!r.medical, day: fmt.localDate(night ? new Date(dep.getTime() - 864e5) : dep) });
       });

@@ -1215,6 +1215,7 @@ html:not(.lt1060) .cta-tile.t-primary .ct b { font-size: 1.15rem; }
 .trip-sum { display: block; line-height: 1.6; margin-top: 14px; padding: 12px 14px; border-radius: 14px; background: var(--navy-50); color: var(--ink-2); font-size: .92rem; }
 .trip-sum .i { vertical-align: -3px; margin-right: 4px; color: var(--navy); }
 .trip-sum.bad { background: #fef2f2; color: var(--bad); } .trip-sum.bad .i { color: var(--bad); }
+.trip-sum .late-tag { display: inline-flex; align-items: center; gap: 3px; padding: 1px 8px; border-radius: 99px; background: #eef0ff; color: #3730a3; font-size: .82rem; white-space: nowrap; } .trip-sum .late-tag .i { color: #4f46e5; margin: 0; }
 .form-section[data-trip="day"] #rDateF, .form-section[data-trip="oneway"] #rDateF { display: none; }
 .lt1060 .dt-grid { grid-template-columns: 1fr; }
 .lt640 .trip-pick { grid-template-columns: 1fr; gap: 8px; }
