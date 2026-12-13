@@ -226,13 +226,14 @@ main { display: block; }
 /* ───────── ป๊อปอัป / แจ้งเตือน ───────── */
 .modal-wrap { position: fixed; inset: 0; z-index: 200; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 18px; background: rgba(27, 31, 59, .45); backdrop-filter: blur(4px); opacity: 0; transition: opacity .25s; }
 .modal-wrap.show { opacity: 1; }
-.modal { width: min(560px, 100%); max-height: calc(100vh - 36px); display: flex; flex-direction: column; border-radius: 26px; background: var(--paper); box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .5); transform: translateY(16px) scale(.98); transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+.modal { width: min(560px, 100%); max-height: calc(100vh - 36px); max-height: calc(100dvh - 36px); max-height: calc(var(--vvh, 100dvh) - 36px); display: flex; flex-direction: column; border-radius: 26px; background: var(--paper); box-shadow: 0 40px 90px -30px rgba(0, 0, 0, .5); transform: translateY(16px) scale(.98); transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
 .modal.lg { width: min(860px, 100%); } .modal.xl { width: min(1080px, 100%); }
 .modal-wrap.show .modal { transform: none; }
 .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 20px 24px 14px; border-bottom: 1px solid var(--line-2); }
 .modal-head h3 { font-size: 1.12rem; font-weight: 600; display: flex; align-items: center; gap: 10px; }
 .modal-head h3 .i { color: var(--gold); }
-.modal-body { padding: 18px 24px; overflow: auto; }
+.modal-body { padding: 18px 24px; overflow: auto; min-height: 0; overscroll-behavior: contain; }
+.modal-head, .modal-foot { flex: none; }
 .modal-foot { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; padding: 14px 24px 20px; border-top: 1px solid var(--line-2); }
 #toasts { position: fixed; top: calc(var(--nav-h) + 10px); right: 16px; z-index: 300; display: grid; gap: 10px; }
 .toast { display: flex; align-items: center; gap: 10px; max-width: 380px; padding: 12px 18px; border-radius: 16px; background: var(--navy-900); color: #fff; font-size: .92rem; box-shadow: var(--shadow-lg); transform: translateX(30px); opacity: 0; transition: .35s; }
@@ -822,9 +823,9 @@ table.roster { width: 100%; border-collapse: separate; border-spacing: 0; font-s
 /* ───────── กระดานเที่ยวรถ (แบบ B · ป้ายสนามบิน) ───────── */
 .bd { border-radius: 22px; overflow: hidden; border: 1px solid rgba(255, 255, 255, .14); background: linear-gradient(180deg, #232c6d, #1a2155); color: #fff; box-shadow: 0 24px 50px -30px rgba(10, 14, 40, .7); }
 .bd-scroll { overflow-x: auto; }
-.bd table { width: 100%; border-collapse: collapse; font-size: .9rem; min-width: 980px; }
-.bd th { text-align: left; padding: 14px 16px; font-family: var(--font-display); font-size: .74rem; letter-spacing: .14em; color: var(--gold-2); background: rgba(0, 0, 0, .22); font-weight: 500; white-space: nowrap; }
-.bd td { padding: 14px 16px; border-top: 1px solid rgba(255, 255, 255, .08); vertical-align: top; }
+.bd table { width: 100%; border-collapse: collapse; font-size: .9rem; min-width: 860px; }
+.bd th { text-align: left; padding: 14px 12px; font-family: var(--font-display); font-size: .74rem; letter-spacing: .14em; color: var(--gold-2); background: rgba(0, 0, 0, .22); font-weight: 500; white-space: nowrap; }
+.bd td { padding: 14px 12px; border-top: 1px solid rgba(255, 255, 255, .08); vertical-align: top; }
 .bd-row, .bd-row.link { color: #fff; font-family: inherit; font-weight: inherit; transition: background .2s; } .bd-row.link:hover { text-decoration: none; } .bd-row:hover { background: rgba(255, 255, 255, .06); }
 .bd-row.link { cursor: pointer; }
 .bd-row.done td { opacity: .55; }
@@ -848,6 +849,22 @@ table.roster { width: 100%; border-collapse: separate; border-spacing: 0; font-s
 .bd-now span { display: inline-flex; align-items: center; gap: 8px; } .bd-now span::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #ff8a3d; color: #ff8a3d; animation: ping 1.5s infinite; }
 .bd-st i.en { font-style: normal; }
 .bd-v { display: block; } .lt1060 .bd-v { display: inline; } .lt1060 .bd-v + .bd-v::before { content: ' · '; }
+/* ชื่อคน · รถ · ทะเบียน · เบอร์โทร ไม่ตัดกลางคำ (ชื่อขึ้นบรรทัดใหม่ได้เฉพาะระหว่างชื่อ-นามสกุล) · ปลายทางรับพื้นที่ที่เหลือ */
+.bd td.tm, .bd td.veh, .bd .bd-v, .bd .bd-v small, .bd .bd-d small, .bd .bd-wait { white-space: nowrap; }
+.bd td.dst { min-width: 200px; }
+.bd .bd-d { display: block; } .bd .bd-d + .bd-d, .bd .bd-v + .bd-v { margin-top: 8px; }
+.bd-end, .bd-endh { display: none; }
+/* ชื่อ/เบอร์ไม่ตัดคำ ทำให้ตารางกว้างขึ้น — จอกว้างไม่ถึง 1240px (กระดานแคบกว่า ~1200px: โน้ตบุ๊ก/จอเล็ก/แท็บเล็ตแนวนอน): รวม ออก/กลับ ไว้ช่องเดียว · สถานะภาษาไทยอย่างเดียว · ช่องไฟแคบลง */
+.bd th:first-child, .bd td:first-child { padding-left: 16px; }
+.lt1240:not(.lt1060) .bd th, .lt1240:not(.lt1060) .bd td { padding-left: 10px; padding-right: 10px; }
+.lt1240:not(.lt1060) .bd th:first-child, .lt1240:not(.lt1060) .bd td:first-child { padding-left: 16px; }
+.lt1240:not(.lt1060) .bd th:nth-child(2), .lt1240:not(.lt1060) .bd tr.bd-row > td:nth-child(2) { display: none; }
+.lt1240:not(.lt1060) .bd-endh { display: inline; }
+.lt1240:not(.lt1060) .bd-end { display: block; margin-top: 6px; opacity: .78; }
+.lt1240:not(.lt1060) .bd-end .flip span { width: 18px; height: 26px; font-size: .95rem; }
+.lt1240:not(.lt1060) .bd td.dst { min-width: 170px; }
+.lt1240:not(.lt1060) .bd-ppl { gap: 8px; }
+.lt1240:not(.lt1060) .bd-st { padding: 6px 10px; } .lt1240:not(.lt1060) .bd-st i.en { display: none; } .lt1240:not(.lt1060) .bd-st em { font-size: .8rem; opacity: 1; }
 .bd-empty { display: grid; place-items: center; gap: 8px; padding: 40px 20px; text-align: center; color: rgba(255, 255, 255, .8); }
 .bd-empty .i { width: 36px; height: 36px; color: var(--gold-2); }
 
@@ -1152,6 +1169,12 @@ html.lt640 { --nav-h: 66px; }
 .lt640 .exp-row { grid-template-columns: auto 1fr; }
 .lt640 .exp-row > :nth-child(n+3) { grid-column: 2; }
 .lt640 .modal-body { padding: 16px 18px; }
+/* มือถือ: ป๊อปอัปพอดีส่วนที่มองเห็นจริง (ไม่นับแถบเบราว์เซอร์/คีย์บอร์ด) · ปุ่มด้านล่างอยู่ในจอเสมอ */
+.lt640 .modal-wrap { padding: 10px; }
+.lt640 .modal { max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px); max-height: calc(var(--vvh, 100dvh) - 20px); border-radius: 20px; }
+.lt640 .modal-head { padding: 14px 18px 10px; }
+.lt640 .modal-foot { padding: 10px 14px 12px; gap: 8px; }
+.lt640 .modal-foot .btn { flex: 1 1 auto; justify-content: center; }
 .lt640 .local-badge { left: 10px; bottom: 10px; padding: 6px 8px 6px 12px; font-size: 0; gap: 6px; }
 .lt640 .local-badge .i { width: 16px; height: 16px; }
 .lt640 .local-badge button { font-size: .7rem; }
@@ -2044,7 +2067,10 @@ a.ct-row:hover { border-color: rgba(36, 48, 122, .3); }
 /* กระดานเที่ยวรถมือถือ/แท็บเล็ต: สถานที่ + ครู · คน · รถ · คนขับ */
 .bd .bd-m { display: none; }
 .lt1060 .bd .dst small { display: none; }
-.lt1060 .bd .dst small.bd-m { display: block; font-size: .74rem; color: rgba(255, 255, 255, .72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.lt1060 .bd .dst small.bd-m { display: block; font-size: .74rem; color: rgba(255, 255, 255, .72); line-height: 1.45; margin-top: 2px; }
+/* ปลายทางยาว: แสดงได้ 2 บรรทัด (เดิมตัด "…" บรรทัดเดียว) · รายละเอียดขึ้นบรรทัดใหม่ได้เฉพาะระหว่างช่วง ไม่ตัดกลางคำ */
+.lt1060 .bd .dst b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-clamp: 2; overflow: hidden; line-height: 1.35; }
+.lt1060 .bd tr.bd-row { align-items: start; } .lt1060 .bd tr.bd-row > td:nth-child(8) { align-self: center; }
 .lt1060 .bd tr.bd-row > td:nth-child(6) { display: none; }
 .lt1060 .bd tr.bd-row { grid-template-areas: "s d st" "e d st"; }
 

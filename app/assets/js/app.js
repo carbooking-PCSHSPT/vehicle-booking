@@ -196,11 +196,14 @@ const C = (() => {
   }
 
   // ชื่อผู้ขอแบบสั้นบนมือถือ: บุคคล → "ครู" + ชื่อ (ไม่มีนามสกุล) · ชื่อหน่วยงาน → คงเดิม
-  const teacherShort = n => { const s = String(n || '').trim(); const m = /^(นางสาว|นาย|นาง|ครู|ดร\.|ว่าที่ร้อยตรี|ว่าที่ ร\.ต\.)\s*(\S+)/.exec(s); if (m) return 'ครู' + m[2]; return /ฝ่าย|งาน|กลุ่ม|โรงเรียน/.test(s) ? s : 'ครู' + s.split(/\s+/)[0]; };
+  const teacherShort = n => { const s = String(n || '').trim(); const m = /^(นางสาว|นาย|นาง|ครู|ดร\.|ว่าที่ร้อยตรีหญิง|ว่าที่ร้อยตรี|ว่าที่ ร\.ต\.หญิง|ว่าที่ ร\.ต\.)\s*(\S+)/.exec(s); if (m) return 'ครู' + m[2]; return /ฝ่าย|งาน|กลุ่ม|โรงเรียน/.test(s) ? s : 'ครู' + s.split(/\s+/)[0]; };
   // บรรทัดย่อบนมือถือ: ครู · N คน · รถ · คนขับ (ชื่อ)
-  const tripMeta = r => [teacherShort(r.requester.name), S().passengers(r) + ' คน', ...(r.assignments || []).map(a => vName(a.vehicleId) + (a.driverId ? ' · ' + firstName(dName(a.driverId)) : ''))].map(esc).join(' · ');
+  // แต่ละช่วงไม่ตัดกลางคำ (ขึ้นบรรทัดใหม่ได้เฉพาะระหว่างช่วง)
+  const tripMeta = r => [teacherShort(r.requester.name), S().passengers(r) + ' คน', ...(r.assignments || []).map(a => vName(a.vehicleId) + (a.driverId ? ' · ' + firstName(dName(a.driverId)) : ''))].map(s => `<span class="nw">${esc(s)}</span>`).join(' · ');
+  // ชื่อคน: ความยาวปกติอยู่บรรทัดเดียว · ชื่อยาวมาก (ยศ/คำนำหน้ายาว) ขึ้นบรรทัดใหม่ได้เฉพาะตรงช่องว่าง — ไม่ตัดกลางคำภาษาไทย
+  const nameNW = n => { const s = String(n || '').trim().replace(/\s+/g, ' '); return s.length <= 24 ? `<span class="nw">${esc(s)}</span>` : s.split(' ').map(w => `<span class="nw">${esc(w)}</span>`).join(' '); };
   // ชื่อคนขับแบบสั้น (ตัดคำนำหน้า/นามสกุล)
-  const firstName = n => String(n || '').replace(/^(นาย|นางสาว|นาง|ว่าที่ร้อยตรี|ว่าที่ ร\.ต\.|ดร\.)\s*/, '').trim().split(/\s+/)[0] || '';
+  const firstName = n => String(n || '').replace(/^(นาย|นางสาว|นาง|ว่าที่ร้อยตรีหญิง|ว่าที่ร้อยตรี|ว่าที่ ร\.ต\.หญิง|ว่าที่ ร\.ต\.|ดร\.)\s*/, '').trim().split(/\s+/)[0] || '';
 
   // ลานจอดรถแบบมองจากด้านบน + ช่องสรุป (แบบ B)
   const PK = { free: '#10b981', booked: '#e0a526', maint: '#ef4444', off: '#9ca3af' };
@@ -237,17 +240,20 @@ const C = (() => {
       const st0 = new Date(r.startAt), en = new Date(r.endAt);
       let pre = '';
       if (!placed && st0 > now) { placed = true; pre = `<tr class="bd-now"><td colspan="8"><span>ตอนนี้ ${fmt.time(now)} น.</span></td></tr>`; }
+      const tag = S().tripTag(r);
+      const sub = [(r.destinations[0] || {}).province || '', r.totalKm ? `${fmt.num(r.totalKm, 0)} กม.` : '', tag ? tag.text : ''].filter(Boolean).map(s => `<span class="nw">${esc(s)}</span>`).join(' · ');
+      const endT = `<span class="flip">${flip(en, k)}</span>${UI.sameDay(en, day) ? '' : `<small>${fmt.dayMonth(en)}</small>`}`;
       return pre + `<tr class="bd-row ${st[0]} link" data-tcard="${r.id}" ${href ? `data-href="${href}"` : ''}>
-        <td><span class="flip">${flip(st0, k)}</span>${UI.sameDay(st0, day) ? '' : `<small>${fmt.dayMonth(st0)}</small>`}</td>
-        <td><span class="flip">${flip(en, k)}</span>${UI.sameDay(en, day) ? '' : `<small>${fmt.dayMonth(en)}</small>`}</td>
-        <td class="dst"><b>${esc(S().destName(r))}</b><small>${esc((r.destinations[0] || {}).province || '')}${r.totalKm ? ` · ${fmt.num(r.totalKm, 0)} กม.` : ''}${S().tripTag(r) ? ` · ${S().tripTag(r).text}` : ''}</small><small>${esc(r.purpose)}</small><small class="bd-m">${tripMeta(r)}${as.length ? '' : ' · รอจัดรถ'}</small>${r.status === 'ontrip' ? `<span class="bd-prog"><i style="width:${Math.max(0, Math.min(1, (now - st0) / (en - st0))) * 100}%"></i></span>` : ''}</td>
-        <td>${esc(r.requester.name)}</td>
-        <td><span class="bd-ppl"><span>${icon('teacher')}${r.teachers}</span><span>${icon('student')}${r.students}</span>${+r.others ? `<span title="บุคคลอื่น">${icon('users')}${r.others}</span>` : ''}</span></td>
-        <td>${as.length ? as.map(a => `<span class="bd-v">${esc(vName(a.vehicleId))}<small>${esc(vPlate(a.vehicleId))}</small></span>`).join('') : '<span class="bd-wait">รอแอดมินจัดรถ</span>'}</td>
-        <td>${as.length ? as.map(a => `${esc(dName(a.driverId))}${dPhone(a.driverId) ? `<small><a href="tel:${esc(dPhone(a.driverId))}">${esc(dPhone(a.driverId))}</a></small>` : ''}`).join('') : '—'}</td>
+        <td class="tm"><span class="flip">${flip(st0, k)}</span>${UI.sameDay(st0, day) ? '' : `<small>${fmt.dayMonth(st0)}</small>`}<span class="bd-end">${endT}</span></td>
+        <td class="tm">${endT}</td>
+        <td class="dst"><b>${esc(S().destName(r))}</b>${sub ? `<small>${sub}</small>` : ''}${r.purpose ? `<small>${esc(r.purpose)}</small>` : ''}<small class="bd-m">${tripMeta(r)}${as.length ? '' : ' · <span class="nw">รอจัดรถ</span>'}</small>${r.status === 'ontrip' ? `<span class="bd-prog"><i style="width:${Math.max(0, Math.min(1, (now - st0) / (en - st0))) * 100}%"></i></span>` : ''}</td>
+        <td class="who">${nameNW(r.requester.name)}</td>
+        <td class="nw"><span class="bd-ppl"><span>${icon('teacher')}${r.teachers}</span><span>${icon('student')}${r.students}</span>${+r.others ? `<span title="บุคคลอื่น">${icon('users')}${r.others}</span>` : ''}</span></td>
+        <td class="veh">${as.length ? as.map(a => `<span class="bd-v">${esc(vName(a.vehicleId))}<small>${esc(vPlate(a.vehicleId))}</small></span>`).join('') : '<span class="bd-wait">รอแอดมินจัดรถ</span>'}</td>
+        <td class="drv">${as.length ? as.map(a => `<span class="bd-d"><span class="nm">${nameNW(dName(a.driverId))}</span>${dPhone(a.driverId) ? `<small><a href="tel:${esc(dPhone(a.driverId))}">${esc(dPhone(a.driverId))}</a></small>` : ''}</span>`).join('') : '—'}</td>
         <td><span class="bd-st ${st[0]}"><span><i class="en">${st[1]}</i><em>${st[2]}</em></span></span></td></tr>`;
     }).join('') + (placed ? '' : `<tr class="bd-now"><td colspan="8"><span>ตอนนี้ ${fmt.time(now)} น.</span></td></tr>`);
-    return `<div class="bd"><div class="bd-scroll"><table><thead><tr><th>ออก</th><th>กลับ</th><th>ปลายทาง / ภารกิจ</th><th>ผู้ขอใช้รถ</th><th>ผู้เดินทาง</th><th>รถ</th><th>คนขับ</th><th>สถานะ</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    return `<div class="bd"><div class="bd-scroll"><table><thead><tr><th>ออก<span class="bd-endh"> / กลับ</span></th><th>กลับ</th><th>ปลายทาง / ภารกิจ</th><th>ผู้ขอใช้รถ</th><th>ผู้เดินทาง</th><th>รถ</th><th>คนขับ</th><th>สถานะ</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
   }
 
   // การ์ดรายละเอียดเที่ยวรถ (มือถือ/แท็บเล็ต กดแถวในกระดาน/ปฏิทิน) — ข้อมูลครบแบบตารางในมุมมองคอม

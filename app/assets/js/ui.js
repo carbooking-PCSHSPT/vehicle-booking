@@ -71,6 +71,11 @@ const UI = (() => {
           ${actions.length ? `<footer class="modal-foot">${actions.map((a, i) => `<button class="btn ${a.kind || 'btn-ghost'}" data-act="${i}" type="button">${a.icon ? icon(a.icon) : ''}${esc(a.label)}</button>`).join('')}</footer>` : ''}
         </div>`;
       document.body.appendChild(el);
+      // มือถือ: วางป๊อปอัปในส่วนที่มองเห็นจริง (100vh รวมพื้นที่ใต้แถบเบราว์เซอร์ และไม่หักคีย์บอร์ด → ปุ่มบันทึกหลุดจอ)
+      const vv = window.visualViewport;
+      const fit = () => { const h = vv ? vv.height : window.innerHeight; el.style.setProperty('--vvh', h + 'px'); if (vv) { el.style.top = vv.offsetTop + 'px'; el.style.height = h + 'px'; el.style.bottom = 'auto'; } };
+      fit();
+      if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
       if (!modalStack && !(window.CSS && CSS.supports && CSS.supports('scrollbar-gutter', 'stable'))) { const sw = window.innerWidth - document.documentElement.clientWidth; if (sw > 0) document.body.style.paddingRight = sw + 'px'; }
       document.body.classList.add('modal-open');
       modalStack++;
@@ -79,6 +84,7 @@ const UI = (() => {
         el.classList.remove('show');
         setTimeout(() => { el.remove(); modalStack--; if (!modalStack) { document.body.classList.remove('modal-open'); document.body.style.paddingRight = ''; document.dispatchEvent(new Event('ui:modal-closed')); } }, 250);
         document.removeEventListener('keydown', onKey);
+        if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); }
         resolve(v);
       };
       const onKey = e => { if (e.key === 'Escape' && dismissable) close(null); };
