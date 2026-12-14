@@ -873,14 +873,20 @@ const Store = (() => {
     async function loadMe(fu) {
       const email = String(fu.email || '').toLowerCase();
       const ref = fs.collection('users').doc(email);
-      let snap = await ref.get().catch(() => null);
+      // อ่านโปรไฟล์จากเซิร์ฟเวอร์ · อ่านไม่ได้ (เน็ตหลุด/Firestore ค้าง) → ใช้สำเนาในเครื่อง แต่ห้ามถือว่าเป็นผู้ใช้ใหม่
+      // (เดิมอ่านพลาดแล้วสร้างโปรไฟล์ครูทับของเดิม → สิทธิ์แอดมินหาย)
+      let snap = null, net = true;
+      try { snap = await ref.get({ source: 'server' }); }
+      catch (e) { if (fsBroken(e)) throw e; net = false; snap = await ref.get({ source: 'cache' }).catch(() => null); }
       let u = snap && snap.exists ? snap.data() : null;
       const isGoogle = (fu.providerData || []).some(p => p.providerId === 'google.com');
       if (!u) {
         const okDomain = isGoogle && (DOMAINS.some(d => email.endsWith('@' + d)) || BOOT.includes(email));
         if (!okDomain) throw new Error('บัญชีนี้ยังไม่ได้รับอนุญาตให้ใช้งาน (ใช้ได้เฉพาะอีเมล @' + DOMAINS[0] + ' หรืออีเมลที่แอดมินเพิ่มไว้)');
-        u = { email, name: fu.displayName || '', dept: '', phone: '', position: 'ครู', roles: BOOT.includes(email) ? ['teacher', 'admin', 'superadmin'] : ['teacher'], active: true, provider: 'google', needsProfile: true, createdAt: nowISO(), photoURL: fu.photoURL || '' };
-        await ref.set(u);
+        if (!net) throw new Error('เชื่อมต่อฐานข้อมูลไม่ได้ — ตรวจอินเทอร์เน็ตแล้วเข้าสู่ระบบใหม่อีกครั้ง');
+        const nu = { email, name: fu.displayName || '', dept: '', phone: '', position: 'ครู', roles: BOOT.includes(email) ? ['teacher', 'admin', 'superadmin'] : ['teacher'], active: true, provider: 'google', needsProfile: true, createdAt: nowISO(), photoURL: fu.photoURL || '' };
+        // สร้างเฉพาะเมื่อยังไม่มีจริง (ธุรกรรมอ่านจากเซิร์ฟเวอร์อีกครั้ง) — มีอยู่แล้ว = ใช้ของเดิม ไม่เขียนทับ
+        u = await fs.runTransaction(async t => { const s = await t.get(ref); if (s.exists) return s.data(); t.set(ref, nu); return nu; });
       }
       if (!u.active) throw new Error('บัญชีนี้ถูกปิดการใช้งาน กรุณาติดต่อแอดมิน');
       // ติดตามโปรไฟล์ตัวเอง (แยกจากตัวรับฟังข้อมูล ไม่ให้ startData ปิดทิ้ง)
