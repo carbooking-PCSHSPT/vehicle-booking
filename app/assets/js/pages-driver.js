@@ -557,6 +557,9 @@
           const ph = r.contactPhone || r.requester.phone, tel = p => `<a class="link" href="tel:${esc(String(p).replace(/[^0-9+]/g, ''))}">${esc(p)}</a>`;
           const own = r.medical || r.supply || r.garbage || r.service, m = r.medical || {};
           const row = (k, val, cls = '') => `<div class="jx-r ${cls}"><small>${k}</small><div>${val}</div></div>`;
+          // คำขออื่นที่ใช้รถคันนี้ร่วมกัน (คนละคำขอ ไปทางเดียวกัน) — ไปด้วยกันในเที่ยวนี้ · ปลายทางรวมในแผนที่
+          const rs = S.ridersOf(r).filter(x => !x.ride.vehicleId || x.ride.vehicleId === a.vehicleId);
+          const D = [...(r.destinations || [])]; rs.forEach(x => (x.destinations || []).forEach(d => { if (d.name && !D.some(y => y.name === d.name)) D.push(d); }));
           return `<div class="jx">
             ${row('รถ', `<b>${esc(v.name || '-')}</b>${v.plate ? ` · ${esc(v.plate)}` : ''}`)}
             ${row('เวลา', fmt.range(r.startAt, r.endAt))}
@@ -565,6 +568,7 @@
             ${r.supply && r.supply.dept ? row('ให้', esc(r.supply.dept)) : ''}
             ${r.service ? row('ไปทำ', `<b>${esc(S.serviceLabel(r.service))}</b>${r.note ? ' · ' + esc(r.note) : ''}`) + (r.service.atShop ? row('รถ', r.service.backAt ? `ทิ้งไว้ที่อู่ ${fmt.dayMonth(r.service.leftAt)} · รับกลับ ${fmt.dayMonth(r.service.backAt)} โดย ${esc(r.service.backByName || '')}` : `<b>อยู่ที่อู่</b> ตั้งแต่ ${fmt.dayMonth(r.service.leftAt)}`, 'jx-note') : '') : ''}
             ${own ? '' : row('ขึ้นรถ', `${esc(r.pickup || '-')} · ${S.paxText(r)}`) + row('ผู้ขอ', `${esc(r.requester.name)}${ph ? ' · ' + tel(ph) : ''}`)}
+            ${rs.length ? row('รับคณะร่วม', rs.map(x => { const p = x.contactPhone || x.requester.phone; return `<b>${esc(x.requester.name)}</b>${p ? ' · ' + tel(p) : ''}<small class="jx-sub">${esc(S.destName(x))} · ${fmt.range(x.startAt, x.endAt)} · ขึ้นรถ ${esc(x.pickup || '-')} · ${S.paxText(x)}</small>`; }).join(''), 'jx-ride') : ''}
             ${r.waitMode ? row('ระหว่างรอ', `<b>${esc(S.WAIT_MODES[r.waitMode])}</b>${r.waitMode === 'call' && ph ? ` · ผู้ขอจะโทรเรียก` : ''}`, 'wait-' + r.waitMode) : ''}
             ${a.note ? row('แอดมินฝาก', esc(a.note), 'jx-note') : ''}
             ${S.tripTag(r) ? row('ลักษณะ', `${S.tripTag(r).text}${S.tripType(r) === 'daily' ? ` · ออก ${fmt.time(r.startAt)} กลับ ${fmt.time(r.endAt)} น. ทุกวัน` : ''}${r.lodging ? ' · ที่พัก ' + esc(r.lodging) : ''}`) : ''}
@@ -572,8 +576,8 @@
             ${a.odoStart != null || a.odoEnd != null ? row('เลขไมล์', `${a.odoStart != null ? fmt.num(a.odoStart) : '—'} → ${a.odoEnd != null ? fmt.num(a.odoEnd) : '—'}${a.odoStart != null && a.odoEnd != null ? ` <b>(${fmt.num(a.odoEnd - a.odoStart)} กม.)</b>` : ''}`) : ''}
             ${mine.length ? row('ค่าใช้จ่าย', mine.map(e => `${esc(Pages._expTitle(e))} ${fmt.money(e.amount)} บ.${e.liters ? ` (${e.liters} ล.)` : ''}`).join('<br>')) : ''}
           </div>
-          ${(r.destinations || []).length ? `<div class="jx-dest">${r.destinations.map((d, k) => `<a class="gm-dest" href="${C.gmapPlace(d)}" target="_blank" rel="noopener">${icon('pin')}<span><b>${r.destinations.length > 1 ? `${k + 1}. ` : ''}${esc(d.name)}</b>${d.address || d.province ? `<small>${esc(d.address || d.province)}</small>` : ''}</span>${icon('arrowUR')}</a>`).join('')}
-            <a class="btn btn-ghost btn-sm gm-nav" href="${C.gmapRoute(r.destinations)}" target="_blank" rel="noopener">${icon('navigation')} นำทางด้วย Google Maps${r.destinations.length > 1 ? ` (${r.destinations.length} จุด)` : ''}${r.totalKm ? ` · ประมาณ ${fmt.num(r.totalKm, 0)} กม.` : ''}</a></div>` : ''}`;
+          ${D.length ? `<div class="jx-dest">${D.map((d, k) => `<a class="gm-dest" href="${C.gmapPlace(d)}" target="_blank" rel="noopener">${icon('pin')}<span><b>${D.length > 1 ? `${k + 1}. ` : ''}${esc(d.name)}</b>${d.address || d.province ? `<small>${esc(d.address || d.province)}</small>` : ''}</span>${icon('arrowUR')}</a>`).join('')}
+            <a class="btn btn-ghost btn-sm gm-nav" href="${C.gmapRoute(D)}" target="_blank" rel="noopener">${icon('navigation')} นำทางด้วย Google Maps${D.length > 1 ? ` (${D.length} จุด)` : ''}${r.totalKm ? ` · ประมาณ ${fmt.num(r.totalKm, 0)} กม.` : ''}</a></div>` : ''}`;
         })()}
       </div>
       <div class="job-acts">

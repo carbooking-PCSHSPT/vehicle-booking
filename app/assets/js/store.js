@@ -103,7 +103,23 @@ const Store = (() => {
   // เอกสารรถที่หมดอายุแล้ว (เตือนตอนออกเดินทาง)
   const docWarn = vid => { const v = vehicle(vid) || {}, e = v.docExp || {}; return ['act', 'tax', 'ins'].filter(k => e[k] && daysLeft(e[k]) < 0).map(k => `${DOC_KINDS[k]}หมดอายุแล้ว (${new Date(e[k] + 'T00:00:00').toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' })})`).join(' · '); };
   const SHOPS = ['แม็คโคร', 'โลตัส', 'บิ๊กซี', 'ร้านวัสดุก่อสร้าง', 'ไปรษณีย์'];   // ร้านที่ไปบ่อย (แอดมินแก้ได้ในตั้งค่า)   // ข้อมูลที่ล้างแล้วอยู่ในถังขยะกี่วันก่อนลบถาวร
-  function emit() { listeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } }); autoTempSoon(); }
+  function emit() { applyRides(); listeners.forEach(fn => { try { fn(); } catch (e) { console.error(e); } }); autoTempSoon(); }
+  // ═══ ใช้รถร่วมกัน: คำขอที่ "นั่งรถไปกับ" เที่ยวหลัก (r.ride = { hostId, vehicleId }) ไม่มีรถ/คนขับของตัวเอง ═══
+  // → ไม่นับเที่ยว/เลขไมล์/OT ซ้ำ · คนขับเห็นเป็นงานเดียว · สถานะ (ออกเดินทาง/กลับถึง) ตามเที่ยวหลัก (คำนวณในหน่วยความจำ ไม่บันทึก)
+  const RIDE_OK = ['approved', 'ontrip', 'returned', 'closed'];
+  function applyRides() {
+    const rs = db.requests || []; if (!rs.some(r => r.ride)) return;
+    const by = new Map(rs.map(r => [r.id, r]));
+    // _rideSt = สถานะที่บันทึกจริง · _rideLost = เที่ยวหลักถูกยกเลิก/ไม่อนุมัติ (ต้องจัดรถใหม่) — ไม่นับเป็นข้อมูล (ไม่ถูกบันทึก/คัดลอก)
+    const hide = (r, k, v) => Object.defineProperty(r, k, { value: v, enumerable: false, configurable: true, writable: true });
+    rs.forEach(r => {
+      if (!r.ride) return;
+      if (r._rideSt === undefined) hide(r, '_rideSt', r.status);
+      const h = by.get(r.ride.hostId), lost = !!h && !RIDE_OK.includes(h.status);
+      hide(r, '_rideLost', RIDE_OK.includes(r._rideSt) && lost);
+      r.status = RIDE_OK.includes(r._rideSt) && h && !lost ? h.status : r._rideSt;
+    });
+  }
 
   function defaultSettings() {
     return {
@@ -172,6 +188,13 @@ const Store = (() => {
     return out.length ? out : [[s, e]];
   }
   const hitsAny = (ws, r) => windows(r).some(([a, b]) => ws.some(([c, d]) => overlap(a, b, c, d)));
+  // ใช้รถร่วมกัน: ช่วงที่รถของเที่ยวหลักไม่ว่าง = ครอบเวลาของคำขอที่นั่งไปด้วย (เวลาออก/กลับต่างกันเล็กน้อย)
+  const rideMap = () => { const m = new Map(); (db.requests || []).forEach(x => { if (x.ride && RIDE_OK.includes(x._rideSt || x.status)) (m.get(x.ride.hostId) || m.set(x.ride.hostId, []).get(x.ride.hostId)).push(x); }); return m; };
+  function busyWin(r, rm) {
+    const rs = (rm || rideMap()).get(r.id); if (!rs || !rs.length || tripType(r) === 'daily') return windows(r);
+    const all = [r, ...rs]; return [[new Date(Math.min(...all.map(x => +new Date(x.startAt)))), new Date(Math.max(...all.map(x => +new Date(x.endAt))))]];
+  }
+  const hitsWin = (ws, r, rm) => busyWin(r, rm).some(([a, b]) => ws.some(([c, d]) => overlap(a, b, c, d)));
   const paxText = r => `ครู ${+r.teachers || 0} · นักเรียน ${+r.students || 0}${+r.others ? ` · บุคคลอื่น ${+r.others}` : ''}`;
   // ป้ายสั้นสำหรับการ์ด/ตาราง (ไป-กลับวันเดียวไม่ต้องมีป้าย)
   function tripTag(r) {
@@ -193,11 +216,12 @@ const Store = (() => {
     return a.some(x => x.status === 'returned') ? 'ontrip' : 'approved';
   }
   // ws (ไม่บังคับ) = ช่วงเวลาของคำขอที่กำลังจัด จาก windows(r) — ใช้แทน start/end เมื่อเป็นแบบไป-กลับทุกวัน
+  // exceptId = รหัสคำขอ หรือรายการรหัส (เช่น คำขอที่กำลังจัด + เที่ยวหลักที่จะนั่งไปด้วย)
   function vehicleConflicts(vehicleId, start, end, exceptId, ws) {
-    const out = [], mine = ws || [[start, end]];
+    const out = [], mine = ws || [[start, end]], ex = [].concat(exceptId || []), rm = rideMap();
     db.requests.forEach(r => {
-      if (r.id === exceptId || !blocking(r)) return;
-      (r.assignments || []).forEach(a => { if (a.vehicleId === vehicleId && a.status !== 'returned' && hitsAny(mine, r)) out.push(r); });
+      if (ex.includes(r.id) || !blocking(r)) return;
+      (r.assignments || []).forEach(a => { if (a.vehicleId === vehicleId && a.status !== 'returned' && hitsWin(mine, r, rm)) out.push(r); });
     });
     const v = vehicle(vehicleId);
     if (v && v.maint && v.maint.active && mine.some(([a, b]) => overlap(a, b, v.maint.from || '1970-01-01', v.maint.to || '2999-01-01'))) out.push({ id: 'MAINT', dest: v.maint.note || 'ซ่อมบำรุง', maint: true });
@@ -289,10 +313,10 @@ const Store = (() => {
   const autoTempSoon = () => { if (me && isAdmin(me) && !autoBusy && Date.now() - autoAt > 30e3) { autoAt = Date.now(); setTimeout(autoTemp, 1500); } };
   setInterval(autoTempSoon, 60e3);
   function driverConflicts(driverId, start, end, exceptId, ws) {
-    const out = [], mine = ws || [[start, end]];
+    const out = [], mine = ws || [[start, end]], ex = [].concat(exceptId || []), rm = rideMap();
     db.requests.forEach(r => {
-      if (r.id === exceptId || !blocking(r)) return;
-      (r.assignments || []).forEach(a => { if (a.driverId === driverId && a.status !== 'returned' && hitsAny(mine, r)) out.push(r); });
+      if (ex.includes(r.id) || !blocking(r)) return;
+      (r.assignments || []).forEach(a => { if (a.driverId === driverId && a.status !== 'returned' && hitsWin(mine, r, rm)) out.push(r); });
     });
     return out;
   }
@@ -1124,6 +1148,10 @@ const Store = (() => {
     return null;
   }
   // งานอื่นในชุดเดียวกัน (เรียงตามลำดับ)
+  // ใช้รถร่วมกัน: เที่ยวหลักของคำขอ · คำขอที่นั่งไปด้วย · รถ/คนขับที่ใช้จริง (คำขอที่นั่งไปด้วย = ของเที่ยวหลัก)
+  const rideHost = r => r && r.ride ? request(r.ride.hostId) || null : null;
+  const ridersOf = r => r ? (rideMap().get(r.id) || []) : [];
+  const asgOf = r => { const h = rideHost(r); if (!h || r._rideLost) return (r && r.assignments) || []; const as = h.assignments || []; const m = as.filter(a => a.vehicleId === r.ride.vehicleId); return m.length ? m : as; };
   const groupOf = r => r && r.group ? db.requests.filter(x => x.group && x.group.id === r.group.id).sort((a, b) => (a.group.idx || 0) - (b.group.idx || 0)) : (r ? [r] : []);
   const checkCat = x => { if (!x.category) throw new Error('กรุณาเลือกหมวดงาน'); if (x.category === 'other' && !x.categoryOther) throw new Error('กรุณาระบุหมวดงาน (อื่น ๆ)'); };
   async function rememberPlaces(dests) {
@@ -1145,7 +1173,7 @@ const Store = (() => {
     // ค้นหา
     vehicle, driver, user, request, has, isAdmin, isSuper, isExec, isDriver, isBack, isOnlyDriver, driverOfUser, emailOf, usernameOf, isUsernameEmail,
     categories, catOf, catName, CAT_ICONS, DEFAULT_CATS,
-    vehicleState, vehicleConflicts, driverConflicts, destName, passengers, seatsOf, overlap, sameDay, rollup,
+    vehicleState, vehicleConflicts, driverConflicts, rideHost, ridersOf, asgOf, destName, passengers, seatsOf, overlap, sameDay, rollup,
     SUB_REASONS, isTemp, leaveOf, leaveJobs,
     TRIP, TRIP_UI, tripType, tripUI, pastMidnight, LATE_BACK_MIN, tripLabel, windows, tripTag, paxText,
     DEFAULT_QUICK, isQuickCat, quickHours, earliestTripDay, cutoffText, isOutside, needsMemo, memoDebts, userByName,
@@ -1371,14 +1399,32 @@ const Store = (() => {
       });
     },
     // แอดมิน: อนุมัติ (มอบหมายรถหลายคัน) / ไม่อนุมัติ / ส่งกลับให้แก้ไข
-    async decide(id, { action, note, assignments, category, categoryOther, waitMode }) {
+    async decide(id, { action, note, assignments, category, categoryOther, waitMode, ride }) {
       needAdmin();
       if (!request(id)) throw new Error('ไม่พบคำขอ');
       note = String(note || '').trim();
       return mutateReq(id, r => {
         if (category) { if (category === 'other' && !String(categoryOther || '').trim()) throw new Error('กรุณาระบุหมวดงาน (อื่น ๆ)'); if (category !== r.category || (categoryOther || '') !== (r.categoryOther || '')) { const was = catName(r); r.category = category; r.categoryOther = category === 'other' ? String(categoryOther).trim() : ''; r.history.push(H('edit', `แอดมินเปลี่ยนหมวดงาน: ${was} → ${catName(r)}`)); } }
-        if (action === 'approve') {
+        if (action === 'approve' && ride && ride.hostId) {
+          // ใช้รถร่วมกับเที่ยวหลัก: ไม่มีรถ/คนขับของตัวเอง (คนขับเห็นในงานของเที่ยวหลัก)
+          const h = request(ride.hostId);
+          if (!h || !blocking(h)) throw new Error('เที่ยวหลักต้องเป็นงานที่อนุมัติแล้ว');
+          if (h.ride) throw new Error(`${h.id} ใช้รถร่วมกับ ${h.ride.hostId} อยู่แล้ว — เลือก ${h.ride.hostId} เป็นเที่ยวหลักแทน`);
+          if (h.id === r.id) throw new Error('เลือกเที่ยวหลักเป็นคำขอนี้เองไม่ได้');
+          if ((rideMap().get(r.id) || []).length) throw new Error('คำขอนี้เป็นเที่ยวหลักของคำขออื่นอยู่ — ยกเลิกการใช้รถร่วมของคำขอเหล่านั้นก่อน');
+          const ha = (h.assignments || []).find(a => a.vehicleId === ride.vehicleId) || (h.assignments || [])[0];
+          if (!ha) throw new Error('เที่ยวหลักยังไม่ได้จัดรถ');
+          if ((r.assignments || []).some(a => a.status !== 'assigned')) throw new Error('รถของคำขอนี้ออกเดินทางไปแล้ว — เปลี่ยนเป็นใช้รถร่วมไม่ได้');
+          const was = r.status;
+          r.assignments = [];
+          r.ride = { hostId: h.id, vehicleId: ha.vehicleId, at: nowISO(), by: me.email, byName: me.name || me.email };
+          r.status = 'approved';
+          if (waitMode !== undefined) r.waitMode = ['stay', 'call'].includes(waitMode) ? waitMode : '';
+          r.decision = { by: me.email, byName: me.name, at: nowISO(), action: 'approve', note };
+          r.history.push(H(['approved', 'ontrip'].includes(was) ? 'reassign' : 'approve', `ใช้รถร่วมกับ ${h.id} (${(vehicle(ha.vehicleId) || {}).name || ''} · ${destName(h)})${note ? ' · ' + note : ''}`));
+        } else if (action === 'approve') {
           if (!assignments || !assignments.length) throw new Error('กรุณาเลือกรถอย่างน้อย 1 คัน');
+          delete r.ride;
           const old = r.assignments || [];
           r.assignments = assignments.map(a => {
             const prev = old.find(o => o.vehicleId === a.vehicleId);
@@ -1392,7 +1438,7 @@ const Store = (() => {
         } else if (action === 'reject' || action === 'revise') {
           if (!note) throw new Error(action === 'reject' ? 'กรุณาระบุเหตุผลที่ไม่อนุมัติ' : 'กรุณาระบุสิ่งที่ต้องการให้แก้ไข');
           r.status = action === 'reject' ? 'rejected' : 'revise';
-          r.assignments = [];
+          r.assignments = []; delete r.ride;
           r.decision = { by: me.email, byName: me.name, at: nowISO(), action, note };
           r.history.push(H(action, note));
         } else throw new Error('คำสั่งไม่ถูกต้อง');
@@ -1681,6 +1727,7 @@ const Store = (() => {
       if (on) {
         let d = driverOfUser({ ...u, roles: ['driver'] });
         if (!d) { d = { id: uid('d'), name: u.name || email, phone: u.phone || '', email: u.email, photo: '', standby: true, active: true, order: db.drivers.length, licenseExpiry: '', updatedAt: nowISO() }; await A.put('drivers', d.id, d); }
+        else if (!d.standby) await A.put('drivers', d.id, { ...d, standby: true, updatedAt: nowISO() });   // คนขับประจำ → ติ๊กกลับเป็นสำรอง
         await api.saveUser({ ...u, roles: [...new Set([...(u.roles || []), 'driver'])], driverId: d.id });
       } else {
         const d = driverOfUser(u);

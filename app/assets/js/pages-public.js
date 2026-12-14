@@ -651,7 +651,7 @@
     const vs = S.db.vehicles.filter(v => v.bookable !== false);
     const q = o => '#/schedule?' + new URLSearchParams({ tab, view, date: fmt.localDate(sel), ...o }).toString();
     const isToday = UI.sameDay(sel, new Date());
-    const drvShort = r => (r.assignments || []).map(a => C.firstName(C.dName(a.driverId))).filter(Boolean);
+    const drvShort = r => S.asgOf(r).map(a => C.firstName(C.dName(a.driverId))).filter(Boolean);
     let body = '';
     if (tab === 'today') {
       // ── สถานะรถ (เลือกวันได้): แกนเวลา + กระดานเที่ยวรถ ──
@@ -698,7 +698,7 @@
         <div class="card cv-agenda ${view === 'month' ? '' : 'free'}" id="agenda">${withTrips.map(({ d, list }) => {
           const cars = new Set(list.flatMap(r => (r.assignments || []).map(a => a.vehicleId))).size;
           return `<div class="cv-day" data-day="${fmt.localDate(d)}"><div class="cv-dayh ${UI.sameDay(d, new Date()) ? 'today' : ''} ${UI.sameDay(d, sel) ? 'sel' : ''}"><b class="num">${d.getDate()}</b><span>${d.toLocaleDateString('th-TH', { weekday: 'long' })}${UI.sameDay(d, new Date()) ? ' · วันนี้' : ''}</span><small>${list.length} งาน · ${cars} คัน</small></div>
-            ${list.map(r => { const href = hrefOfReq(r), as = r.assignments || [];
+            ${list.map(r => { const href = hrefOfReq(r), as = S.asgOf(r);
               const vn = as.map(a => C.vName(a.vehicleId)), dn = drvShort(r);
               const meta = [esc(r.requester.name), ...as.map(a => `${esc(C.vName(a.vehicleId))}${plate(a.vehicleId) ? ` ${esc(plate(a.vehicleId))}` : ''}${C.dName(a.driverId) ? ` · ${esc(C.firstName(C.dName(a.driverId)))}` : ''}`)].join(' · ');
               return `<div class="cv-ag ${stCls(r)} link" data-tcard="${r.id}" ${href ? `data-href="${href}"` : ''}>

@@ -2740,3 +2740,20 @@ html:not(.vm-adm) .vm-pick, html:not(.vm-adm) .vm-sep { display: none !important
 .lv-item small { display: block; color: var(--muted); }
 .odo-est { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 99px; background: #fff7e6; color: #b45309; font-size: .68rem; font-style: normal; }
 .tmp-box { margin-bottom: 16px; line-height: 1.7; }
+
+/* ───────── ใช้รถร่วมกัน (คนละคำขอ ไปทางเดียวกัน) ───────── */
+.ride-opts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.ride-btn { display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border-radius: 999px; border: 1px solid #b9c2f5; background: #eef1ff; color: var(--navy); font: 600 .78rem var(--font-display); cursor: pointer; transition: background .2s; }
+.ride-btn:hover { background: #dfe4ff; } .ride-btn .i { width: 13px; height: 13px; }
+.av-row.busy:has(.ride-btn) { opacity: 1; } .av-row.busy:has(.ride-btn) > div > small.bad { opacity: .75; }
+.av-row small.ride-on { display: block; margin-top: 4px; color: var(--navy); font-weight: 600; }
+.av-row small.ride-on b { display: inline; font-weight: 700; }
+.av-row[data-ride] .ride-opts, .av-row[data-ride] [data-note] { display: none; }
+.av-row small.ride-on[hidden] { display: none; } .av-row small.ride-on .i { width: 13px; height: 13px; vertical-align: -2px; }
+.av-row[data-ride] small.bad { display: none; }
+.ride-hint { margin-top: 8px; font-size: .8rem; display: flex; gap: 6px; align-items: flex-start; } .ride-hint .i { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--navy); }
+.ride-box { margin-bottom: 18px; } .ride-box small { color: var(--muted); }
+.ride-list { margin: 6px 0 4px; padding-left: 18px; display: grid; gap: 3px; font-size: .88rem; }
+.jx-r .jx-sub { display: block; color: var(--muted); font-size: .8rem; margin: 1px 0 6px; }
+.jx-ride > small { color: var(--navy); font-weight: 600; }
+.ride-mini { display: block; color: var(--navy) !important; font-weight: 600; }

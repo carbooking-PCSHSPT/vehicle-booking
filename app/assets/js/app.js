@@ -42,11 +42,11 @@ const C = (() => {
   const telOf = p => String(p || '').replace(/[^0-9+]/g, '');
   function driverCalls(r) {
     if (!['approved', 'ontrip'].includes(r.status)) return [];
-    return (r.assignments || []).filter(a => a.status !== 'returned').map(a => ({ a, d: S().driver(a.driverId) })).filter(x => x.d && telOf(x.d.phone));
+    return S().asgOf(r).filter(a => a.status !== 'returned').map(a => ({ a, d: S().driver(a.driverId) })).filter(x => x.d && telOf(x.d.phone));
   }
   function reqCard(r, href) {
     const d = new Date(r.startAt);
-    const vs = (r.assignments || []).map(a => vName(a.vehicleId)).join(', ');
+    const vs = S().asgOf(r).map(a => vName(a.vehicleId)).join(', ');
     // คำขอของครูเอง: แถบปุ่มโทรหาคนขับใต้การ์ด (อยู่นอกลิงก์การ์ด กดแล้วโทรทันที)
     const calls = S().me && r.requester && r.requester.email === S().me.email ? driverCalls(r) : [];
     if (calls.length) return `<div class="rq-wrap">${reqCard0(r, href, d, vs)}<div class="rq-call">${calls.map(({ a, d: dr }) => `<a class="btn btn-ok btn-sm" href="tel:${esc(telOf(dr.phone))}">${icon('phone')} โทรหาคนขับ ${esc(firstName(dr.name))}${calls.length > 1 ? ` · ${esc(vName(a.vehicleId))}` : ''}</a>`).join('')}</div></div>`;
@@ -73,7 +73,7 @@ const C = (() => {
   function pass(r, { href = '' } = {}) {
     const now = Date.now(), st = new Date(r.startAt), en = new Date(r.endAt);
     const p = ['returned', 'closed'].includes(r.status) ? 1 : r.status === 'ontrip' ? Math.max(0, Math.min(1, (now - st) / (en - st))) : 0;
-    const first = (r.assignments || [])[0];
+    const first = S().asgOf(r)[0];
     const v = first && S().vehicle(first.vehicleId);
     // ใช้ div + data-href (ข้างในมีลิงก์โทรหาคนขับ ห้ามใช้ <a> ซ้อนกัน)
     const tag = 'div';
@@ -88,14 +88,14 @@ const C = (() => {
           </div>
           <h4>${esc(S().destName(r))}</h4>
           <p class="pl">${esc((r.destinations[0] || {}).province || '')}${r.totalKm ? ` · ${fmt.num(r.totalKm, 0)} กม. ไป-กลับ` : ''} · ${esc(r.purpose)}</p>
-          <div class="tags">${tripTagHTML(r)}${(r.assignments || []).length > 1 ? `<span class="tag navy">${icon('van')}${r.assignments.length} คัน</span>` : ''}</div>
+          <div class="tags">${tripTagHTML(r)}${S().asgOf(r).length > 1 ? `<span class="tag navy">${icon('van')}${S().asgOf(r).length} คัน</span>` : ''}</div>
         </div>
         <div class="pass-stub">
           <div class="full"><small>ผู้ขอใช้รถ</small><span>${esc(r.requester.name)}</span></div>
           <div><small>ครู</small><span>${r.teachers} คน</span></div>
           <div><small>นักเรียน</small><span>${r.students} คน</span></div> ${+r.others ? `<div><small>บุคคลอื่น</small><span>${r.others} คน</span></div>` : ''}
-          <div class="full"><small>รถ</small><span>${(r.assignments || []).length ? r.assignments.map(a => `${esc(vName(a.vehicleId))} · ${esc(vPlate(a.vehicleId))}`).join('<br>') : (r.status === 'pending' ? 'รอแอดมินจัดรถ' : '—')}</span></div>
-          <div class="full"><small>คนขับ</small><span>${(r.assignments || []).length ? r.assignments.map(a => `${esc(dName(a.driverId))}${dPhone(a.driverId) ? ` · <a href="tel:${esc(dPhone(a.driverId))}">${esc(dPhone(a.driverId))}</a>` : ''}`).join('<br>') : '—'}</span></div>
+          <div class="full"><small>รถ</small><span>${S().asgOf(r).length ? S().asgOf(r).map(a => `${esc(vName(a.vehicleId))} · ${esc(vPlate(a.vehicleId))}`).join('<br>') : (r.status === 'pending' ? 'รอแอดมินจัดรถ' : '—')}</span></div>
+          <div class="full"><small>คนขับ</small><span>${S().asgOf(r).length ? S().asgOf(r).map(a => `${esc(dName(a.driverId))}${dPhone(a.driverId) ? ` · <a href="tel:${esc(dPhone(a.driverId))}">${esc(dPhone(a.driverId))}</a>` : ''}`).join('<br>') : '—'}</span></div>
         </div>
       </${tag}>`;
   }
@@ -106,7 +106,7 @@ const C = (() => {
     const [c1, c2] = TIX[r.status] || TIX.approved;
     const st = new Date(r.startAt), en = new Date(r.endAt), now = Date.now();
     const p = ['returned', 'closed'].includes(r.status) ? 1 : r.status === 'ontrip' ? Math.max(0, Math.min(1, (now - st) / (en - st))) : 0;
-    const as = r.assignments || [];
+    const as = S().asgOf(r);
     const v0 = as[0] && S().vehicle(as[0].vehicleId);
     const m = S().STATUS[r.status] || {};
     return `
@@ -199,7 +199,7 @@ const C = (() => {
   const teacherShort = n => { const s = String(n || '').trim(); const m = /^(นางสาว|นาย|นาง|ครู|ดร\.|ว่าที่ร้อยตรีหญิง|ว่าที่ร้อยตรี|ว่าที่ ร\.ต\.หญิง|ว่าที่ ร\.ต\.)\s*(\S+)/.exec(s); if (m) return 'ครู' + m[2]; return /ฝ่าย|งาน|กลุ่ม|โรงเรียน/.test(s) ? s : 'ครู' + s.split(/\s+/)[0]; };
   // บรรทัดย่อบนมือถือ: ครู · N คน · รถ · คนขับ (ชื่อ)
   // แต่ละช่วงไม่ตัดกลางคำ (ขึ้นบรรทัดใหม่ได้เฉพาะระหว่างช่วง)
-  const tripMeta = r => [teacherShort(r.requester.name), S().passengers(r) + ' คน', ...(r.assignments || []).map(a => vName(a.vehicleId) + (a.driverId ? ' · ' + firstName(dName(a.driverId)) : ''))].map(s => `<span class="nw">${esc(s)}</span>`).join(' · ');
+  const tripMeta = r => [teacherShort(r.requester.name), S().passengers(r) + ' คน', ...S().asgOf(r).map(a => vName(a.vehicleId) + (a.driverId ? ' · ' + firstName(dName(a.driverId)) : ''))].map(s => `<span class="nw">${esc(s)}</span>`).join(' · ');
   // ชื่อคน: ความยาวปกติอยู่บรรทัดเดียว · ชื่อยาวมาก (ยศ/คำนำหน้ายาว) ขึ้นบรรทัดใหม่ได้เฉพาะตรงช่องว่าง — ไม่ตัดกลางคำภาษาไทย
   const nameNW = n => { const s = String(n || '').trim().replace(/\s+/g, ' '); return s.length <= 24 ? `<span class="nw">${esc(s)}</span>` : s.split(' ').map(w => `<span class="nw">${esc(w)}</span>`).join(' '); };
   // ชื่อคนขับแบบสั้น (ตัดคำนำหน้า/นามสกุล)
@@ -236,12 +236,13 @@ const C = (() => {
     const now = new Date(), isToday = UI.sameDay(day, now);
     let placed = !isToday;
     const rows = list.map((r, k) => {
-      const st = BD[r.status] || BD.approved, as = r.assignments || [], href = hrefOf(r);
+      const st = BD[r.status] || BD.approved, as = S().asgOf(r), href = hrefOf(r);
       const st0 = new Date(r.startAt), en = new Date(r.endAt);
       let pre = '';
       if (!placed && st0 > now) { placed = true; pre = `<tr class="bd-now"><td colspan="8"><span>ตอนนี้ ${fmt.time(now)} น.</span></td></tr>`; }
       const tag = S().tripTag(r);
-      const sub = [(r.destinations[0] || {}).province || '', r.totalKm ? `${fmt.num(r.totalKm, 0)} กม.` : '', tag ? tag.text : ''].filter(Boolean).map(s => `<span class="nw">${esc(s)}</span>`).join(' · ');
+      const rideH = S().rideHost(r), rideN = S().ridersOf(r).length;
+      const sub = [(r.destinations[0] || {}).province || '', r.totalKm ? `${fmt.num(r.totalKm, 0)} กม.` : '', tag ? tag.text : '', rideH && !r._rideLost ? 'ใช้รถร่วมกับ ' + rideH.id : '', rideN ? `มีคำขอใช้รถร่วม ${rideN} รายการ` : ''].filter(Boolean).map(s => `<span class="nw">${esc(s)}</span>`).join(' · ');
       const endT = `<span class="flip">${flip(en, k)}</span>${UI.sameDay(en, day) ? '' : `<small>${fmt.dayMonth(en)}</small>`}`;
       return pre + `<tr class="bd-row ${st[0]} link" data-tcard="${r.id}" ${href ? `data-href="${href}"` : ''}>
         <td class="tm"><span class="flip">${flip(st0, k)}</span>${UI.sameDay(st0, day) ? '' : `<small>${fmt.dayMonth(st0)}</small>`}<span class="bd-end">${endT}</span></td>
@@ -259,7 +260,7 @@ const C = (() => {
   // การ์ดรายละเอียดเที่ยวรถ (มือถือ/แท็บเล็ต กดแถวในกระดาน/ปฏิทิน) — ข้อมูลครบแบบตารางในมุมมองคอม
   function tripModal(id, href = '') {
     const r = S().request(id); if (!r) return;
-    const st = BD[r.status] || BD.approved, as = r.assignments || [];
+    const st = BD[r.status] || BD.approved, as = S().asgOf(r);
     const s = new Date(r.startAt), e = new Date(r.endAt), same = UI.sameDay(s, e);
     const row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
     UI.modal({
@@ -273,6 +274,7 @@ const C = (() => {
           ${row('ผู้เดินทาง', `${S().passengers(r)} คน <small>· ครู ${+r.teachers || 0} · นักเรียน ${+r.students || 0}${+r.others ? ` · อื่น ${+r.others}` : ''}</small>`)}
           ${row('ลักษณะ', S().tripTag(r) ? esc(S().tripTag(r).text) : '')}
           ${row('จุดขึ้นรถ', esc(r.pickup || ''))}
+          ${row('ใช้รถร่วม', S().rideHost(r) ? (r._rideLost ? 'เที่ยวที่นั่งไปด้วยถูกยกเลิก · รอจัดรถใหม่' : `นั่งไปกับ ${esc(S().rideHost(r).id)} · ${esc(S().destName(S().rideHost(r)))}`) : S().ridersOf(r).map(x => `${esc(x.id)} · ${esc(teacherShort(x.requester.name))} · ${S().passengers(x)} คน`).join('<br>'))}
         </dl>
         <div class="tc-veh">${as.length ? as.map(a => `<div class="tc-v">${icon('van')}<div><b>${esc(vName(a.vehicleId))} <small>${esc(vPlate(a.vehicleId))}</small></b><span>${icon('wheel')} ${esc(dName(a.driverId) || 'ยังไม่ระบุคนขับ')}${dPhone(a.driverId) ? ` · <a class="link" href="tel:${esc(dPhone(a.driverId))}">${esc(dPhone(a.driverId))}</a>` : ''}</span></div></div>`).join('') : '<p class="hint">รอแอดมินจัดรถ</p>'}</div>
       </div>`,
@@ -309,12 +311,20 @@ const C = (() => {
   const HTONE = { approve: 'ok', changeok: 'ok', memowaive: 'ok', signed: 'ok', esign: 'ok', revise: 'warn', changereq: 'warn', edit: 'warn', reject: 'bad', cancel: 'bad', changeno: 'bad', depart: 'live', return: 'done', close: 'done', submit: 'sub', resubmit: 'sub', emergency: 'bad', reassign: 'ok', memo: 'sub' };
   const history = r => `<div class="hist">${(r.history || []).slice().reverse().map(h => { const [ic, t] = HIST[h.action] || ['info', h.action]; return `<div class="hist-item ht-${HTONE[h.action] || 'n'}"><span class="hi">${icon(ic)}</span><div><b>${t}${h.action === 'depart' || h.action === 'return' ? ` · ${esc(h.note)}` : ''}</b><small>${esc(h.byName || h.by || '')} · ${fmt.dt(h.at)}</small>${h.note && !['depart', 'return'].includes(h.action) ? `<p>${esc(h.note)}</p>` : ''}</div></div>`; }).join('')}</div>`;
 
-  // รถที่ได้รับมอบหมาย (สำหรับผู้ขอ/แอดมินดู)
-  function assignList(r) {
-    if (!(r.assignments || []).length) return '';
-    return r.assignments.map((a, i) => {
+  // ใช้รถร่วมกัน: บอกว่าคำขอนี้นั่งรถไปกับเที่ยวไหน (href(h) = ลิงก์ไปเที่ยวหลัก ถ้าดูได้)
+  function rideNote(r, href = () => '') {
+    const h = S().rideHost(r); if (!h) return '';
+    const id = href(h) ? `<a class="link" href="${href(h)}">${esc(h.id)}</a>` : esc(h.id);
+    if (r._rideLost) return `<div class="note-box warn-y ride-box">${icon('alert')}<div><b>เที่ยวที่นั่งไปด้วย (${id}) ถูกยกเลิก</b> — รอแอดมินจัดรถใหม่</div></div>`;
+    return `<div class="note-box navy ride-box">${icon('users')}<div><b>ใช้รถร่วมกับคำขอ ${id}</b> · ${esc(S().destName(h))} · ${esc(teacherShort(h.requester.name))} · ${fmt.range(h.startAt, h.endAt)}<br><small>รถ คนขับ และเวลาออกเดินทาง/กลับถึง เป็นไปตามเที่ยวนี้</small></div></div>`;
+  }
+  // รถที่ได้รับมอบหมาย (สำหรับผู้ขอ/แอดมินดู) · คำขอที่ใช้รถร่วม = รถ/คนขับของเที่ยวหลัก (ไม่แสดงไมล์/หมายเหตุ/ลายเซ็นของเที่ยวหลัก)
+  function assignList(r, href) {
+    const ride = !!S().rideHost(r) && !r._rideLost, list = S().asgOf(r);
+    if (!list.length) return rideNote(r, href);
+    return rideNote(r, href) + list.map((a, i) => {
       const v = S().vehicle(a.vehicleId) || {}, d = S().driver(a.driverId);
-      const km = a.odoStart != null && a.odoEnd != null ? a.odoEnd - a.odoStart : null;
+      const km = !ride && a.odoStart != null && a.odoEnd != null ? a.odoEnd - a.odoStart : null;
       return `<div class="assign">
         <div class="assign-top"><b>${icon(kindIcon(v.kind))}${esc(v.name || '—')} <small class="muted" style="font-weight:400">${esc(v.plate || '')} · ${v.seats || 0} ที่นั่ง</small></b><span class="pill tone-${a.status === 'ontrip' ? 'live pulse' : a.status === 'returned' ? 'done' : 'ok'}">${S().ASSIGN[a.status]}</span></div>
         <div class="row" style="gap:16px;font-size:.88rem">
@@ -323,8 +333,8 @@ const C = (() => {
           ${km != null ? `<span class="muted">${icon('gauge')} ${fmt.num(km)} กม. (ไมล์ ${fmt.num(a.odoStart)} → ${fmt.num(a.odoEnd)})</span>` : ''}
         </div>
         ${['approved', 'ontrip'].includes(r.status) && a.status !== 'returned' && d && telOf(d.phone) ? `<a class="btn btn-ok as-call" href="tel:${esc(telOf(d.phone))}">${icon('phone')} โทรหาคนขับ ${esc(firstName(d.name))} · ${esc(fmt.phone(d.phone))}</a>` : ''}
-        ${a.note ? `<div class="note">${icon('info')} ${esc(a.note)}</div>` : ''}
-        ${a.paxSign ? (a.paxSign.has ? `<div class="ps-show">${icon('edit')}<span>ครูผู้ร่วมเดินทางลงชื่อยืนยันกลับถึง <b>${esc(a.paxSign.name)}</b> <small>${fmt.dt(a.paxSign.at)}</small></span>${a.paxSign.img ? `<img src="${a.paxSign.img}" alt="ลายเซ็นครู">` : ''}</div>` : `<div class="ps-show none">${icon('info')}<span>${a.paxSign.drop ? `ไปส่ง ครูไม่ได้กลับด้วย${a.paxSign.place ? ` · ส่งที่ ${esc(a.paxSign.place)}` : ''}` : 'ไม่มีครูไปด้วย'} <small>${fmt.dt(a.paxSign.at)}</small></span></div>`) : ''}
+        ${a.note && !ride ? `<div class="note">${icon('info')} ${esc(a.note)}</div>` : ''}
+        ${a.paxSign && !ride ? (a.paxSign.has ? `<div class="ps-show">${icon('edit')}<span>ครูผู้ร่วมเดินทางลงชื่อยืนยันกลับถึง <b>${esc(a.paxSign.name)}</b> <small>${fmt.dt(a.paxSign.at)}</small></span>${a.paxSign.img ? `<img src="${a.paxSign.img}" alt="ลายเซ็นครู">` : ''}</div>` : `<div class="ps-show none">${icon('info')}<span>${a.paxSign.drop ? `ไปส่ง ครูไม่ได้กลับด้วย${a.paxSign.place ? ` · ส่งที่ ${esc(a.paxSign.place)}` : ''}` : 'ไม่มีครูไปด้วย'} <small>${fmt.dt(a.paxSign.at)}</small></span></div>`) : ''}
       </div>`;
     }).join('');
   }
@@ -586,7 +596,7 @@ const C = (() => {
     const tCell = r => { const a = new Date(r.startAt), b = new Date(r.endAt); return `${UI.fmt.time(a)}–${UI.sameDay(a, b) ? UI.fmt.time(b) : UI.fmt.dayMonth(b) + ' ' + UI.fmt.time(b)} น.`; };
     const list = rs => { let no = 0; return `<table class="pd-tbl rp-list"><colgroup><col style="width:4%"><col style="width:11.5%"><col style="width:22%"><col style="width:17.5%"><col style="width:5%"><col style="width:12%"><col style="width:16%"><col style="width:12%"></colgroup>
       <thead><tr><th class="c">ที่</th><th>วันที่</th><th>ปลายทาง / ภารกิจ</th><th>ผู้ขอใช้รถ</th><th class="c">คน</th><th>รถ</th><th>คนขับ</th><th class="c">สถานะ</th></tr></thead>
-      <tbody>${rs.map(r => { const st = s.STATUS[r.status] || {}, as = r.assignments || []; return `<tr><td class="c">${++no}</td>
+      <tbody>${rs.map(r => { const st = s.STATUS[r.status] || {}, as = s.asgOf ? s.asgOf(r) : (r.assignments || []); return `<tr><td class="c">${++no}</td>
         <td><span class="one" data-fit>${UI.fmt.date(r.startAt)}</span><small class="one" data-fit>${tCell(r)}</small></td>
         <td>${esc(s.destName(r))}<small>${esc(r.purpose || '')}${r.totalKm ? ` · ${UI.fmt.num(r.totalKm, 0)} กม.` : ''}${sec ? '' : ` · ${esc(catOf(r))}`}</small></td>
         <td><span class="one" data-fit>${esc(r.requester.name)}</span><small>${esc(r.requester.dept || '')}</small></td>
@@ -631,7 +641,7 @@ const C = (() => {
     const paxParts = [r.teachers ? `ครู/บุคลากร ${r.teachers} คน` : '', r.students ? `นักเรียน ${r.students} คน` : '', r.others ? `บุคคลอื่น ${r.others} คน` : ''].filter(Boolean).join(' ');
     const names = String(r.passengerNames || '').trim(), hasNames = names && !/^[-–—.\s]+$/.test(names);
     const dests = (r.destinations || []).map(d => d.name + (d.province ? ` จังหวัด${d.province.replace(/^จ(\.|ังหวัด)\s*/, '')}` : '')).join(', ') || s.destName(r);
-    const asg = r.assignments || [];
+    const asg = s.asgOf ? s.asgOf(r) : (r.assignments || []);
     const E = r.esign || {};
     const deny = !!(E.deputy && E.deputy.decision === 'deny') || r.status === 'rejected';
     const apv = (r.history || []).filter(h => h.action === 'approve').pop();
@@ -692,7 +702,7 @@ const C = (() => {
           ${edit ? `<span class="xp-act"><button type="button" class="btn btn-ghost btn-xs" data-xedit="${e.id}">${icon('edit')} แก้ไข</button><button type="button" class="btn btn-ghost btn-xs xp-del" data-xdel="${e.id}">${icon('trash')} ลบ</button></span>` : ''}</div>
       </div></div>`;
   }
-  return { groupBox, groupLabel, expItem, teacherShort, tripMeta, hasLL, tripModal, gmapPlace, gmapRoute, thDate, downloadMemo, reportCover, reportHead, viewFiles, viewInPage, saveFile, atom, statusPill, stars, reqCard, pass, ticket, bindRail, gantt, parkBoard, board, dayPicker, firstName, lot, history, assignList, lockCard, filePicker, bindFilePicker, vName, vPlate, dName, dPhone, docSlot, mountDocViewer, printMemo, printMemos, printDialog, canMemo, memoSettings, memoHTML, sigEmails };
+  return { rideNote, groupBox, groupLabel, expItem, teacherShort, tripMeta, hasLL, tripModal, gmapPlace, gmapRoute, thDate, downloadMemo, reportCover, reportHead, viewFiles, viewInPage, saveFile, atom, statusPill, stars, reqCard, pass, ticket, bindRail, gantt, parkBoard, board, dayPicker, firstName, lot, history, assignList, lockCard, filePicker, bindFilePicker, vName, vPlate, dName, dPhone, docSlot, mountDocViewer, printMemo, printMemos, printDialog, canMemo, memoSettings, memoHTML, sigEmails };
 })();
 
 const App = (() => {
