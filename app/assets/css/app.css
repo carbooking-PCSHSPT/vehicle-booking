@@ -2602,7 +2602,7 @@ html.fs-2 { font-size: 131.25%; }
 .rq-wrap > .req-card { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .rq-call { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 18px 12px; background: #fff; border: 1px solid var(--line); border-top: 1px dashed var(--line); border-radius: 0 0 20px 20px; }
 .rq-call .btn { min-height: 44px; }
-.as-call { justify-self: start; min-height: 48px; }
+.as-call { justify-self: start; min-height: 48px; max-width: 100%; white-space: normal; flex-wrap: wrap; row-gap: 2px; column-gap: 7px; text-align: center; padding-left: 18px; padding-right: 18px; }
 .lt640 .as-call, .lt640 .rq-call .btn { width: 100%; justify-content: center; }
 /* ช่องเซ็นตอนกลับถึง (คนขับส่งมือถือให้ครู): ใหญ่ขึ้น + โหมดเซ็นเต็มจอ */
 .sig-pad.sig-big { width: 100%; height: 240px; margin: 0; border-color: #b9c2e6; }
@@ -2757,3 +2757,47 @@ html:not(.vm-adm) .vm-pick, html:not(.vm-adm) .vm-sep { display: none !important
 .jx-r .jx-sub { display: block; color: var(--muted); font-size: .8rem; margin: 1px 0 6px; }
 .jx-ride > small { color: var(--navy); font-weight: 600; }
 .ride-mini { display: block; color: var(--navy) !important; font-weight: 600; }
+/* ใช้รถร่วม: กล่องแนะนำเที่ยวที่จัดรถแล้ว (หน้าพิจารณาคำขอ) */
+.ride-cands { display: grid; gap: 8px; margin-bottom: 14px; padding: 12px; border: 1px dashed #b9c2f5; border-radius: 16px; background: #f6f7ff; }
+.rc-head { display: flex; gap: 8px; align-items: flex-start; color: var(--navy); } .rc-head > .i { width: 18px; height: 18px; flex: none; margin-top: 3px; }
+.rc-head small { display: block; color: var(--muted); font-size: .78rem; line-height: 1.45; }
+.rc-card { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: #fff; transition: border-color .2s, box-shadow .2s; }
+.rc-card[hidden] { display: none; }
+.rc-card.on { border-color: var(--ok); box-shadow: 0 0 0 3px rgba(22, 150, 90, .12); }
+.rc-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.rc-top { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; } .rc-top b { font-family: var(--font-display); color: var(--ink); }
+.rc-tag { padding: 1px 9px; border-radius: 999px; background: var(--sand); color: var(--ink-2); font-size: .72rem; white-space: nowrap; } .rc-tag.ok { background: #e3f5ea; color: #137a46; }
+.rc-meta { color: var(--muted); font-size: .8rem; line-height: 1.45; } .rc-meta .i { width: 13px; height: 13px; vertical-align: -2px; }
+.rc-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
+.rc-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: .74rem; background: var(--sand); color: var(--ink-2); } .rc-chip .i { width: 12px; height: 12px; }
+.rc-chip.ok { background: #e3f5ea; color: #137a46; } .rc-chip.warn { background: #fff3d6; color: #8a5a00; } .rc-chip.bad { background: #fde6e4; color: var(--bad); }
+.rc-card > .btn { flex: none; }
+.lt640 .rc-card { flex-direction: column; align-items: stretch; } .lt640 .rc-card > .btn { width: 100%; }
+.ride-cands [data-rcmore] { justify-self: start; } .ride-cands [data-rcmore][hidden] { display: none; }
+.rc-or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .76rem; margin-top: 2px; } .rc-or::before, .rc-or::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+/* ใช้รถร่วม: กล่องเที่ยวรวม (เวลานัด + ลำดับส่ง) */
+.ride-time { display: flex; gap: 6px; align-items: flex-start; margin: 6px 0 2px; color: var(--ink); } .ride-time > .i { width: 14px; height: 14px; flex: none; margin-top: 3px; color: var(--navy); }
+.ride-ttl { margin-top: 6px; font: 600 .8rem var(--font-display); color: var(--navy); }
+.ride-ord { margin: 4px 0 6px; padding-left: 22px; display: grid; gap: 3px; font-size: .88rem; }
+.ride-ord li span { color: var(--muted); font-size: .82rem; } .ride-ord li.me > b { color: var(--navy); } .ride-ord li span b { color: var(--navy); }
+.ride-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+/* ใช้รถร่วม: ป๊อปอัปนัดเที่ยวรวม */
+.rp-sum { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--navy-50); color: var(--ink); margin-bottom: 14px; font-size: .9rem; } .rp-sum > .i { flex: none; color: var(--navy); margin-top: 2px; } .rp-sum .bad { color: var(--bad); }
+.rp-quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.rp-q { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: #fff; cursor: pointer; font: 500 .8rem var(--font-display); color: var(--ink-2); }
+.rp-q.on { border-color: var(--navy); background: var(--navy); color: #fff; }
+.rp-times { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; }
+.rp-times label { display: grid; gap: 4px; font-size: .82rem; color: var(--muted); } .rp-times input { min-width: 130px; }
+.rp-times small { color: #8a5a00; font-size: .8rem; } .rp-times small[hidden] { display: none; }
+.rp-ord { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.rp-ord li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.rp-ord li.new { border-color: var(--navy); background: #f6f7ff; }
+.rp-ord li > div { flex: 1; min-width: 0; } .rp-ord li small { display: block; color: var(--muted); font-size: .78rem; line-height: 1.4; }
+.rp-ord li small.chg { color: #8a5a00; }
+.rp-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--navy); color: #fff; font: 600 .82rem var(--font-display); }
+.rp-mv { display: flex; flex-direction: column; gap: 3px; flex: none; }
+.rp-mv button { width: 34px; height: 26px; border-radius: 8px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: .9rem; line-height: 1; color: var(--navy); }
+.rp-ord li:first-child [data-mv="-1"], .rp-ord li:last-child [data-mv="1"] { opacity: .3; pointer-events: none; }
+/* งานคนขับ: ลำดับส่ง */
+.jx-stop { margin-top: 4px; } .jx-stop > b { color: var(--ink); }
+.ride-acts .btn-primary .i, .ride-acts .btn-primary svg { color: #fff; stroke: currentColor; }

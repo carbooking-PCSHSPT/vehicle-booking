@@ -547,8 +547,11 @@
     const { r, a, i } = j, v = S.vehicle(a.vehicleId) || {};
     const mine = (r.expenses || []).filter(e => e.vehicleId === a.vehicleId);
     const others = r.assignments.filter((x, k) => k !== i);
+    // ใช้รถร่วมกัน: คำขออื่นที่นั่งรถคันนี้ไปด้วย · เวลานัดรวม + ลำดับการส่ง (แอดมินนัดไว้)
+    const rs = S.ridersOf(r).filter(x => !x.ride.vehicleId || x.ride.vehicleId === a.vehicleId), pl = rs.length ? S.ridePlan(r) : null;
+    const ord = pl ? pl.order.filter(x => x.id === r.id || rs.includes(x)) : [r];
     return `<article class="job">
-      <div class="job-top"><div><b class="num">${fmt.time(r.startAt)}</b> <span class="muted">${UI.sameDay(r.startAt, new Date()) ? 'วันนี้' : fmt.dateLong(r.startAt)}</span></div><span class="pill tone-${a.status === 'ontrip' ? 'live pulse' : a.status === 'returned' ? 'done' : 'ok'}">${S.ASSIGN[a.status]}</span></div>
+      <div class="job-top"><div><b class="num">${fmt.time(pl ? pl.departAt : r.startAt)}</b> <span class="muted">${UI.sameDay(r.startAt, new Date()) ? 'วันนี้' : fmt.dateLong(r.startAt)}</span></div><span class="pill tone-${a.status === 'ontrip' ? 'live pulse' : a.status === 'returned' ? 'done' : 'ok'}">${S.ASSIGN[a.status]}</span></div>
       <div class="job-body">
         <h3>${esc(S.destName(r))}</h3>
         <p class="muted" style="font-size:.9rem">${esc(r.purpose)}</p>
@@ -557,18 +560,17 @@
           const ph = r.contactPhone || r.requester.phone, tel = p => `<a class="link" href="tel:${esc(String(p).replace(/[^0-9+]/g, ''))}">${esc(p)}</a>`;
           const own = r.medical || r.supply || r.garbage || r.service, m = r.medical || {};
           const row = (k, val, cls = '') => `<div class="jx-r ${cls}"><small>${k}</small><div>${val}</div></div>`;
-          // คำขออื่นที่ใช้รถคันนี้ร่วมกัน (คนละคำขอ ไปทางเดียวกัน) — ไปด้วยกันในเที่ยวนี้ · ปลายทางรวมในแผนที่
-          const rs = S.ridersOf(r).filter(x => !x.ride.vehicleId || x.ride.vehicleId === a.vehicleId);
-          const D = [...(r.destinations || [])]; rs.forEach(x => (x.destinations || []).forEach(d => { if (d.name && !D.some(y => y.name === d.name)) D.push(d); }));
+          // ปลายทางรวมในแผนที่ เรียงตามลำดับการส่ง
+          const D = []; ord.forEach(x => (x.destinations || []).forEach(d => { if (!d.name || !D.some(y => y.name === d.name)) D.push(d); }));
           return `<div class="jx">
             ${row('รถ', `<b>${esc(v.name || '-')}</b>${v.plate ? ` · ${esc(v.plate)}` : ''}`)}
-            ${row('เวลา', fmt.range(r.startAt, r.endAt))}
+            ${row('เวลา', pl ? `<b>${fmt.range(pl.departAt, pl.backAt)}</b><small class="jx-sub">เวลานัดรวมคณะที่ใช้รถร่วม${pl.set ? '' : ' (ตามเวลาออกเร็วสุด/กลับช้าสุด)'}</small>` : fmt.range(r.startAt, r.endAt))}
             ${r.group ? row('ชุดงาน', `<b>${esc(C.groupLabel(r))}</b> · ${S.groupOf(r).filter(x => x.id !== r.id).map(x => `${esc(x.group.label)} ${fmt.dayMonth(x.startAt)} ${fmt.time(x.startAt)}`).join(' · ')}`, 'jx-grp') : ''}
             ${r.medical ? row('ผู้ป่วย', `${m.patients || '-'} คน`) + row('ผู้ดูแล', `${esc((m.carer || {}).name || '-')}${(m.carer || {}).phone ? ' · ' + tel(m.carer.phone) : ''}`) : ''}
             ${r.supply && r.supply.dept ? row('ให้', esc(r.supply.dept)) : ''}
             ${r.service ? row('ไปทำ', `<b>${esc(S.serviceLabel(r.service))}</b>${r.note ? ' · ' + esc(r.note) : ''}`) + (r.service.atShop ? row('รถ', r.service.backAt ? `ทิ้งไว้ที่อู่ ${fmt.dayMonth(r.service.leftAt)} · รับกลับ ${fmt.dayMonth(r.service.backAt)} โดย ${esc(r.service.backByName || '')}` : `<b>อยู่ที่อู่</b> ตั้งแต่ ${fmt.dayMonth(r.service.leftAt)}`, 'jx-note') : '') : ''}
             ${own ? '' : row('ขึ้นรถ', `${esc(r.pickup || '-')} · ${S.paxText(r)}`) + row('ผู้ขอ', `${esc(r.requester.name)}${ph ? ' · ' + tel(ph) : ''}`)}
-            ${rs.length ? row('รับคณะร่วม', rs.map(x => { const p = x.contactPhone || x.requester.phone; return `<b>${esc(x.requester.name)}</b>${p ? ' · ' + tel(p) : ''}<small class="jx-sub">${esc(S.destName(x))} · ${fmt.range(x.startAt, x.endAt)} · ขึ้นรถ ${esc(x.pickup || '-')} · ${S.paxText(x)}</small>`; }).join(''), 'jx-ride') : ''}
+            ${rs.length ? row('ลำดับส่ง', `<small class="jx-sub">${ord.length} คณะ ใช้รถร่วมกัน · ส่งตามลำดับ</small>` + ord.map((x, k) => { const p = x.contactPhone || x.requester.phone; return `<div class="jx-stop"><b>${k + 1}. ${esc(S.destName(x))}</b><small class="jx-sub">${esc(x.requester.name)}${p ? ' · ' + tel(p) : ''} · ${S.paxText(x)} · ขึ้นรถ ${esc(x.pickup || '-')} · ขอกลับ ${fmt.time(x.endAt)} น.${x.id === r.id ? ' · เที่ยวหลัก' : ''}</small></div>`; }).join(''), 'jx-ride') : ''}
             ${r.waitMode ? row('ระหว่างรอ', `<b>${esc(S.WAIT_MODES[r.waitMode])}</b>${r.waitMode === 'call' && ph ? ` · ผู้ขอจะโทรเรียก` : ''}`, 'wait-' + r.waitMode) : ''}
             ${a.note ? row('แอดมินฝาก', esc(a.note), 'jx-note') : ''}
             ${S.tripTag(r) ? row('ลักษณะ', `${S.tripTag(r).text}${S.tripType(r) === 'daily' ? ` · ออก ${fmt.time(r.startAt)} กลับ ${fmt.time(r.endAt)} น. ทุกวัน` : ''}${r.lodging ? ' · ที่พัก ' + esc(r.lodging) : ''}`) : ''}

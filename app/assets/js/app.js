@@ -306,23 +306,37 @@ const C = (() => {
   }
 
   // ประวัติคำขอ
-  const HIST = { memo: ['paperclip', 'แนบบันทึกข้อความตามหลัง'], memowaive: ['shield', 'ยกเว้นบันทึกข้อความ'], esign: ['edit', 'ลงนามอิเล็กทรอนิกส์'], signed: ['file', 'บันทึกข้อความฉบับลงนาม'], submit: ['send', 'ส่งคำขอ'], edit: ['edit', 'แก้ไขคำขอ'], resubmit: ['refresh', 'แก้ไขและส่งใหม่'], cancel: ['xCircle', 'ยกเลิกคำขอ'], approve: ['checkCircle', 'อนุมัติ'], reject: ['xCircle', 'ไม่อนุมัติ'], revise: ['undo', 'ส่งกลับให้แก้ไข'], reassign: ['refresh', 'ปรับรถ/คนขับ'], depart: ['navigation', 'ออกเดินทาง'], return: ['home', 'กลับถึงโรงเรียน'], undo: ['undo', 'ย้อนสถานะ'], close: ['check', 'ปิดงาน'], reopen: ['refresh', 'เปิดงานอีกครั้ง'], emergency: ['alert', 'บันทึกคำขอเร่งด่วน'], changereq: ['edit', 'ขอแก้ไขข้อมูล'], changeok: ['checkCircle', 'อนุมัติการแก้ไข'], changeno: ['xCircle', 'ไม่อนุมัติการแก้ไข'] };
+  const HIST = { memo: ['paperclip', 'แนบบันทึกข้อความตามหลัง'], memowaive: ['shield', 'ยกเว้นบันทึกข้อความ'], esign: ['edit', 'ลงนามอิเล็กทรอนิกส์'], signed: ['file', 'บันทึกข้อความฉบับลงนาม'], submit: ['send', 'ส่งคำขอ'], edit: ['edit', 'แก้ไขคำขอ'], resubmit: ['refresh', 'แก้ไขและส่งใหม่'], cancel: ['xCircle', 'ยกเลิกคำขอ'], approve: ['checkCircle', 'อนุมัติ'], reject: ['xCircle', 'ไม่อนุมัติ'], revise: ['undo', 'ส่งกลับให้แก้ไข'], reassign: ['refresh', 'ปรับรถ/คนขับ'], depart: ['navigation', 'ออกเดินทาง'], return: ['home', 'กลับถึงโรงเรียน'], undo: ['undo', 'ย้อนสถานะ'], close: ['check', 'ปิดงาน'], reopen: ['refresh', 'เปิดงานอีกครั้ง'], emergency: ['alert', 'บันทึกคำขอเร่งด่วน'], changereq: ['edit', 'ขอแก้ไขข้อมูล'], changeok: ['checkCircle', 'อนุมัติการแก้ไข'], changeno: ['xCircle', 'ไม่อนุมัติการแก้ไข'], rideplan: ['users', 'นัดเที่ยวรวม (ใช้รถร่วม)'] };
   // สีตามประเภทความเคลื่อนไหว: อนุมัติ = เขียว · ส่งกลับแก้ไข = เหลือง · ไม่อนุมัติ/ยกเลิก = แดง · เดินทาง = ส้ม · กลับ/ปิดงาน = เทา · ส่งคำขอ = ม่วง
-  const HTONE = { approve: 'ok', changeok: 'ok', memowaive: 'ok', signed: 'ok', esign: 'ok', revise: 'warn', changereq: 'warn', edit: 'warn', reject: 'bad', cancel: 'bad', changeno: 'bad', depart: 'live', return: 'done', close: 'done', submit: 'sub', resubmit: 'sub', emergency: 'bad', reassign: 'ok', memo: 'sub' };
+  const HTONE = { rideplan: 'ok', approve: 'ok', changeok: 'ok', memowaive: 'ok', signed: 'ok', esign: 'ok', revise: 'warn', changereq: 'warn', edit: 'warn', reject: 'bad', cancel: 'bad', changeno: 'bad', depart: 'live', return: 'done', close: 'done', submit: 'sub', resubmit: 'sub', emergency: 'bad', reassign: 'ok', memo: 'sub' };
   const history = r => `<div class="hist">${(r.history || []).slice().reverse().map(h => { const [ic, t] = HIST[h.action] || ['info', h.action]; return `<div class="hist-item ht-${HTONE[h.action] || 'n'}"><span class="hi">${icon(ic)}</span><div><b>${t}${h.action === 'depart' || h.action === 'return' ? ` · ${esc(h.note)}` : ''}</b><small>${esc(h.byName || h.by || '')} · ${fmt.dt(h.at)}</small>${h.note && !['depart', 'return'].includes(h.action) ? `<p>${esc(h.note)}</p>` : ''}</div></div>`; }).join('')}</div>`;
 
   // ใช้รถร่วมกัน: บอกว่าคำขอนี้นั่งรถไปกับเที่ยวไหน (href(h) = ลิงก์ไปเที่ยวหลัก ถ้าดูได้)
-  function rideNote(r, href = () => '') {
-    const h = S().rideHost(r); if (!h) return '';
-    const id = href(h) ? `<a class="link" href="${href(h)}">${esc(h.id)}</a>` : esc(h.id);
-    if (r._rideLost) return `<div class="note-box warn-y ride-box">${icon('alert')}<div><b>เที่ยวที่นั่งไปด้วย (${id}) ถูกยกเลิก</b> — รอแอดมินจัดรถใหม่</div></div>`;
-    return `<div class="note-box navy ride-box">${icon('users')}<div><b>ใช้รถร่วมกับคำขอ ${id}</b> · ${esc(S().destName(h))} · ${esc(teacherShort(h.requester.name))} · ${fmt.range(h.startAt, h.endAt)}<br><small>รถ คนขับ และเวลาออกเดินทาง/กลับถึง เป็นไปตามเที่ยวนี้</small></div></div>`;
+  // ใช้รถร่วมกัน: กล่องบอกเที่ยวรวม — เวลานัดรถออก/กลับ · ลำดับการส่ง · (แอดมิน) ลิงก์งานคนขับ + ปุ่มแก้เวลา/ลำดับ
+  // คำขอที่นั่งไปด้วย = แสดงเสมอ · เที่ยวหลัก = แสดงเมื่อ host:true · edit:true = ปุ่มแก้ (หน้าแอดมิน)
+  function rideNote(r, href = () => '', { host = false, edit = false } = {}) {
+    const s = S(), h = s.rideHost(r), lk = x => href(x) ? `<a class="link" href="${href(x)}">${esc(x.id)}</a>` : esc(x.id);
+    if (h && r._rideLost) return `<div class="note-box warn-y ride-box">${icon('alert')}<div><b>เที่ยวที่นั่งไปด้วย (${lk(h)}) ถูกยกเลิก</b> — รอแอดมินจัดรถใหม่</div></div>`;
+    const p = s.ridePlan(r); if (!p || (!h && !host)) return '';
+    const H0 = p.host, rs = p.order.filter(x => x.id !== H0.id), admin = s.isAdmin(s.me);
+    const vid = (h ? r.ride.vehicleId : (rs[0].ride || {}).vehicleId) || '', ai = Math.max(0, (H0.assignments || []).findIndex(a => a.vehicleId === vid)), a = (H0.assignments || [])[ai];
+    const pax = p.order.reduce((t, x) => t + s.passengers(x), 0), seats = a ? +(s.vehicle(a.vehicleId) || {}).seats || 0 : 0;
+    const own = +new Date(r.startAt) !== +new Date(p.departAt) || +new Date(r.endAt) !== +new Date(p.backAt);
+    const head = h ? `ใช้รถร่วมกับคำขอ ${lk(h)} · ${esc(teacherShort(h.requester.name))}` : `มีคำขออื่นใช้รถร่วม ${rs.length} รายการ`;
+    return `<div class="note-box navy ride-box">${icon('users')}<div>
+      <b>${head}</b>${a ? ` · ${esc(vName(a.vehicleId))} · ${esc(dName(a.driverId))}` : ''}
+      <div class="ride-time">${icon('clock')} <span><b>นัดรถออก ${fmt.time(p.departAt)} น.</b> · กลับถึงประมาณ ${fmt.time(p.backAt)} น.${own ? ` <small>(คำขอนี้ขอไว้ ${fmt.time(r.startAt)}–${fmt.time(r.endAt)} น.)</small>` : ''}${p.set ? '' : ' <small>(ยังไม่ได้นัด · ตามเวลาออกเร็วสุด/กลับช้าสุด)</small>'}</span></div>
+      <div class="ride-ttl">ลำดับการส่ง (ขาไป)</div>
+      <ol class="ride-ord">${p.order.map(x => `<li class="${x.id === r.id ? 'me' : ''}"><b>${esc(s.destName(x))}</b> <span>${lk(x)} · ${esc(teacherShort(x.requester.name))} · ${s.passengers(x)} คน${x.id === H0.id ? ' · เที่ยวหลัก' : ''}${x.id === r.id ? ' · <b>คำขอนี้</b>' : ''}</span></li>`).join('')}</ol>
+      <small>ผู้เดินทางรวม <b>${pax}</b> คน${seats ? ` / ${seats} ที่นั่ง${pax > seats ? ' <b style="color:var(--bad)">ที่นั่งไม่พอ</b>' : ''}` : ''} · รถ คนขับ และเวลาเป็นไปตามเที่ยวรวม · คนขับเห็นเป็นงานเดียว</small>
+      ${admin ? `<div class="ride-acts">${a ? `<a class="btn btn-ghost btn-xs" href="#/driver/${H0.id}/${ai}">${icon('wheel')} ดูงานคนขับ</a>` : ''}${edit ? `<button type="button" class="btn btn-primary btn-xs" data-rideplan="${H0.id}">${icon('edit')} นัดเวลา / ลำดับส่ง</button>` : ''}</div>` : ''}
+    </div></div>`;
   }
   // รถที่ได้รับมอบหมาย (สำหรับผู้ขอ/แอดมินดู) · คำขอที่ใช้รถร่วม = รถ/คนขับของเที่ยวหลัก (ไม่แสดงไมล์/หมายเหตุ/ลายเซ็นของเที่ยวหลัก)
-  function assignList(r, href) {
-    const ride = !!S().rideHost(r) && !r._rideLost, list = S().asgOf(r);
-    if (!list.length) return rideNote(r, href);
-    return rideNote(r, href) + list.map((a, i) => {
+  function assignList(r, href, { noRide = false } = {}) {
+    const ride = !!S().rideHost(r) && !r._rideLost, list = S().asgOf(r), rn = noRide ? '' : rideNote(r, href, { host: true });
+    if (!list.length) return rn;
+    return rn + list.map((a, i) => {
       const v = S().vehicle(a.vehicleId) || {}, d = S().driver(a.driverId);
       const km = !ride && a.odoStart != null && a.odoEnd != null ? a.odoEnd - a.odoStart : null;
       return `<div class="assign">
@@ -332,7 +346,7 @@ const C = (() => {
           ${a.departedAt ? `<span class="muted">ออก ${fmt.when(a.departedAt)}</span>` : ''}${a.returnedAt ? `<span class="muted">กลับ ${fmt.when(a.returnedAt)}</span>` : ''}
           ${km != null ? `<span class="muted">${icon('gauge')} ${fmt.num(km)} กม. (ไมล์ ${fmt.num(a.odoStart)} → ${fmt.num(a.odoEnd)})</span>` : ''}
         </div>
-        ${['approved', 'ontrip'].includes(r.status) && a.status !== 'returned' && d && telOf(d.phone) ? `<a class="btn btn-ok as-call" href="tel:${esc(telOf(d.phone))}">${icon('phone')} โทรหาคนขับ ${esc(firstName(d.name))} · ${esc(fmt.phone(d.phone))}</a>` : ''}
+        ${['approved', 'ontrip'].includes(r.status) && a.status !== 'returned' && d && telOf(d.phone) ? `<a class="btn btn-ok as-call" href="tel:${esc(telOf(d.phone))}">${icon('phone')} <span class="nw">โทรหาคนขับ ${esc(firstName(d.name))}</span> <span class="nw">${esc(fmt.phone(d.phone))}</span></a>` : ''}
         ${a.note && !ride ? `<div class="note">${icon('info')} ${esc(a.note)}</div>` : ''}
         ${a.paxSign && !ride ? (a.paxSign.has ? `<div class="ps-show">${icon('edit')}<span>ครูผู้ร่วมเดินทางลงชื่อยืนยันกลับถึง <b>${esc(a.paxSign.name)}</b> <small>${fmt.dt(a.paxSign.at)}</small></span>${a.paxSign.img ? `<img src="${a.paxSign.img}" alt="ลายเซ็นครู">` : ''}</div>` : `<div class="ps-show none">${icon('info')}<span>${a.paxSign.drop ? `ไปส่ง ครูไม่ได้กลับด้วย${a.paxSign.place ? ` · ส่งที่ ${esc(a.paxSign.place)}` : ''}` : 'ไม่มีครูไปด้วย'} <small>${fmt.dt(a.paxSign.at)}</small></span></div>`) : ''}
       </div>`;

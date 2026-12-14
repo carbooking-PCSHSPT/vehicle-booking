@@ -192,6 +192,8 @@ const Store = (() => {
   const rideMap = () => { const m = new Map(); (db.requests || []).forEach(x => { if (x.ride && RIDE_OK.includes(x._rideSt || x.status)) (m.get(x.ride.hostId) || m.set(x.ride.hostId, []).get(x.ride.hostId)).push(x); }); return m; };
   function busyWin(r, rm) {
     const rs = (rm || rideMap()).get(r.id); if (!rs || !rs.length || tripType(r) === 'daily') return windows(r);
+    // แอดมินนัดเวลาออก/กลับรวมแล้ว (ไปพร้อมกัน) → รถไม่ว่างตามเวลานัด
+    const p = r.rideplan; if (p && p.departAt && p.backAt) return [[new Date(p.departAt), new Date(p.backAt)]];
     const all = [r, ...rs]; return [[new Date(Math.min(...all.map(x => +new Date(x.startAt)))), new Date(Math.max(...all.map(x => +new Date(x.endAt))))]];
   }
   const hitsWin = (ws, r, rm) => busyWin(r, rm).some(([a, b]) => ws.some(([c, d]) => overlap(a, b, c, d)));
@@ -751,6 +753,23 @@ const Store = (() => {
     const auth = firebase.auth(), fs = firebase.firestore();
     try { fs.settings({ ignoreUndefinedProperties: true }); } catch (e) { /* ตั้งไว้แล้ว */ }
     fs.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+    // Firestore ในเบราว์เซอร์ค้าง ("INTERNAL ASSERTION FAILED: Unexpected state" — มักเกิดเมื่อหลายแท็บโหลดใหม่พร้อมกัน)
+    // → ครั้งแรกโหลดหน้าใหม่ · ครั้งที่สองล้างสำเนาข้อมูลในเครื่อง (ไม่แตะข้อมูลบนเซิร์ฟเวอร์ · ไม่ออกจากระบบ) แล้วโหลดใหม่ · เกินนั้นแจ้งผู้ใช้
+    const fsBroken = e => /INTERNAL ASSERTION FAILED/i.test(String((e && (e.message || e.reason)) || e || ''));
+    const HEAL = 'vb-fsheal';
+    let healing = false;
+    async function healFs() {
+      if (healing) return true;
+      const n = +(sessionStorage.getItem(HEAL) || 0);
+      if (n >= 2) return false;
+      healing = true; sessionStorage.setItem(HEAL, String(n + 1));
+      if (n >= 1) { try { await fs.terminate(); await fs.clearPersistence(); } catch (_) { /* โหลดใหม่ต่อไป */ } }
+      location.reload();
+      return true;
+    }
+    const HEAL_MSG = 'ข้อมูลที่เก็บไว้ในเบราว์เซอร์ค้าง — ปิดแท็บเว็บนี้ทั้งหมดแล้วเปิดใหม่ (ถ้ายังไม่หาย ล้างข้อมูลเว็บไซต์ในเบราว์เซอร์)';
+    window.addEventListener('unhandledrejection', e => { if (fsBroken(e.reason)) healFs(); });
+    window.addEventListener('error', e => { if (fsBroken(e.error || e.message)) healFs(); });
     const colName = { vehicles: 'vehicles', drivers: 'drivers', users: 'users', requests: 'requests', places: 'places', carers: 'carers', ratings: 'ratings', vprivate: 'vehiclePrivate', signatures: 'signatures', trash: 'trash', ot: 'ot', feedback: 'feedback', errlog: 'errlog' };
     const strip = o => JSON.parse(JSON.stringify(o));
     // แปลงข้อผิดพลาดของ Firestore เป็นข้อความที่ผู้ใช้เข้าใจ (ข้อผิดพลาดจากการตรวจข้อมูลของระบบส่งต่อตามเดิม)
@@ -785,6 +804,7 @@ const Store = (() => {
     // ตัวรับฟังเรียลไทม์หลุด → แจ้งผู้ใช้ครั้งเดียว (ไม่ให้เห็นข้อมูลว่างโดยไม่รู้สาเหตุ)
     const onErr = name => e => {
       console.error('Firestore', name, e);
+      if (fsBroken(e)) { healFs(); return; }
       if (typeof api !== 'undefined' && api.logError) api.logError({ kind: 'listener', msg: `${name} · ${(e && e.code) || ''}: ${(e && e.message) || e}` });
       if (!warned && typeof UI !== 'undefined') { warned = true; UI.toast('โหลดข้อมูลบางส่วนไม่สำเร็จ: ' + friendly(e).message, 'error'); }
     };
@@ -894,8 +914,13 @@ const Store = (() => {
         auth.onAuthStateChanged(async fu => {
           stopAll(); stopProfile();
           if (!fu) { me = null; authState = 'out'; db = emptyDb(); emit(); return; }
-          try { me = await loadMe(fu); authError = ''; authState = 'in'; startData(); emit(); }
-          catch (e) { stopProfile(); authError = friendly(e).message; me = null; authState = 'out'; await auth.signOut(); emit(); }
+          try { me = await loadMe(fu); authError = ''; authState = 'in'; setTimeout(() => { if (!healing) sessionStorage.removeItem(HEAL); }, 6e4); startData(); emit(); }
+          catch (e) {
+            stopProfile();
+            // ฐานข้อมูลในเครื่องค้าง: ไม่ออกจากระบบ (ไม่ต้องเข้าสู่ระบบใหม่) — ซ่อมแล้วโหลดหน้าใหม่
+            if (fsBroken(e)) { authError = 'กำลังโหลดข้อมูลใหม่…'; me = null; authState = 'out'; emit(); if (await healFs()) return; authError = HEAL_MSG; emit(); return; }
+            authError = friendly(e).message; me = null; authState = 'out'; await auth.signOut(); emit();
+          }
         });
       },
       histState: () => histState,
@@ -1151,6 +1176,28 @@ const Store = (() => {
   // ใช้รถร่วมกัน: เที่ยวหลักของคำขอ · คำขอที่นั่งไปด้วย · รถ/คนขับที่ใช้จริง (คำขอที่นั่งไปด้วย = ของเที่ยวหลัก)
   const rideHost = r => r && r.ride ? request(r.ride.hostId) || null : null;
   const ridersOf = r => r ? (rideMap().get(r.id) || []) : [];
+  // แผนเที่ยวรวม (เที่ยวหลัก + คำขอที่ใช้รถร่วม): เวลาออก/กลับที่นัดไปพร้อมกัน + ลำดับการส่ง (เก็บที่เที่ยวหลัก h.rideplan)
+  // ยังไม่ได้นัด = ออกเร็วสุด/กลับช้าสุดของทุกคำขอ · ลำดับเริ่มต้น = เที่ยวหลักก่อน แล้วตามลำดับที่จัด
+  function ridePlan(r) {
+    if (!r || (r.ride && r._rideLost)) return null;
+    const h = r.ride ? rideHost(r) : r; if (!h) return null;
+    const rs = ridersOf(h); if (!rs.length) return null;
+    const all = [h, ...rs], p = h.rideplan || {};
+    const ids = (p.order || []).filter((id, k, a) => a.indexOf(id) === k && all.some(x => x.id === id));
+    all.forEach(x => { if (!ids.includes(x.id)) ids.push(x.id); });
+    const t = (f, k) => new Date(f(...all.map(x => +new Date(x[k])))).toISOString();
+    return { host: h, departAt: p.departAt || t(Math.min, 'startAt'), backAt: p.backAt || t(Math.max, 'endAt'), set: !!(p.departAt && p.backAt), order: ids.map(id => all.find(x => x.id === id)), byName: p.byName || '', at: p.at || '' };
+  }
+  // ตรวจ + จัดรูปแผน (เวลาออกก่อนกลับ · ห่างไม่เกิน 24 ชม. · ลำดับเป็นรหัสคำขอ)
+  function cleanPlan(pl, ids) {
+    const s = new Date(pl.departAt), e = new Date(pl.backAt);
+    if (isNaN(s) || isNaN(e)) throw new Error('กรุณาระบุเวลาออกและเวลากลับของเที่ยวรวม');
+    if (e <= s) throw new Error('เวลากลับของเที่ยวรวมต้องหลังเวลาออก');
+    if (e - s > 864e5) throw new Error('เที่ยวรวมนานเกิน 24 ชั่วโมง — ตรวจเวลาอีกครั้ง');
+    const order = (pl.order || []).filter(id => ids.includes(id)); ids.forEach(id => { if (!order.includes(id)) order.push(id); });
+    return { departAt: s.toISOString(), backAt: e.toISOString(), order, at: nowISO(), by: me.email, byName: me.name || me.email };
+  }
+  const hm = x => { const d = new Date(x); return `${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}`; };
   const asgOf = r => { const h = rideHost(r); if (!h || r._rideLost) return (r && r.assignments) || []; const as = h.assignments || []; const m = as.filter(a => a.vehicleId === r.ride.vehicleId); return m.length ? m : as; };
   const groupOf = r => r && r.group ? db.requests.filter(x => x.group && x.group.id === r.group.id).sort((a, b) => (a.group.idx || 0) - (b.group.idx || 0)) : (r ? [r] : []);
   const checkCat = x => { if (!x.category) throw new Error('กรุณาเลือกหมวดงาน'); if (x.category === 'other' && !x.categoryOther) throw new Error('กรุณาระบุหมวดงาน (อื่น ๆ)'); };
@@ -1173,7 +1220,7 @@ const Store = (() => {
     // ค้นหา
     vehicle, driver, user, request, has, isAdmin, isSuper, isExec, isDriver, isBack, isOnlyDriver, driverOfUser, emailOf, usernameOf, isUsernameEmail,
     categories, catOf, catName, CAT_ICONS, DEFAULT_CATS,
-    vehicleState, vehicleConflicts, driverConflicts, rideHost, ridersOf, asgOf, destName, passengers, seatsOf, overlap, sameDay, rollup,
+    vehicleState, vehicleConflicts, driverConflicts, rideHost, ridersOf, asgOf, ridePlan, destName, passengers, seatsOf, overlap, sameDay, rollup,
     SUB_REASONS, isTemp, leaveOf, leaveJobs,
     TRIP, TRIP_UI, tripType, tripUI, pastMidnight, LATE_BACK_MIN, tripLabel, windows, tripTag, paxText,
     DEFAULT_QUICK, isQuickCat, quickHours, earliestTripDay, cutoffText, isOutside, needsMemo, memoDebts, userByName,
@@ -1403,7 +1450,8 @@ const Store = (() => {
       needAdmin();
       if (!request(id)) throw new Error('ไม่พบคำขอ');
       note = String(note || '').trim();
-      return mutateReq(id, r => {
+      let plan = null;   // ใช้รถร่วม: เวลานัดออก/กลับรวม + ลำดับส่ง → บันทึกที่เที่ยวหลักหลังบันทึกคำขอนี้
+      const out = await mutateReq(id, r => {
         if (category) { if (category === 'other' && !String(categoryOther || '').trim()) throw new Error('กรุณาระบุหมวดงาน (อื่น ๆ)'); if (category !== r.category || (categoryOther || '') !== (r.categoryOther || '')) { const was = catName(r); r.category = category; r.categoryOther = category === 'other' ? String(categoryOther).trim() : ''; r.history.push(H('edit', `แอดมินเปลี่ยนหมวดงาน: ${was} → ${catName(r)}`)); } }
         if (action === 'approve' && ride && ride.hostId) {
           // ใช้รถร่วมกับเที่ยวหลัก: ไม่มีรถ/คนขับของตัวเอง (คนขับเห็นในงานของเที่ยวหลัก)
@@ -1415,13 +1463,14 @@ const Store = (() => {
           const ha = (h.assignments || []).find(a => a.vehicleId === ride.vehicleId) || (h.assignments || [])[0];
           if (!ha) throw new Error('เที่ยวหลักยังไม่ได้จัดรถ');
           if ((r.assignments || []).some(a => a.status !== 'assigned')) throw new Error('รถของคำขอนี้ออกเดินทางไปแล้ว — เปลี่ยนเป็นใช้รถร่วมไม่ได้');
+          if (ride.plan) plan = cleanPlan(ride.plan, [h.id, ...ridersOf(h).filter(x => x.id !== r.id).map(x => x.id), r.id]);
           const was = r.status;
           r.assignments = [];
           r.ride = { hostId: h.id, vehicleId: ha.vehicleId, at: nowISO(), by: me.email, byName: me.name || me.email };
           r.status = 'approved';
           if (waitMode !== undefined) r.waitMode = ['stay', 'call'].includes(waitMode) ? waitMode : '';
           r.decision = { by: me.email, byName: me.name, at: nowISO(), action: 'approve', note };
-          r.history.push(H(['approved', 'ontrip'].includes(was) ? 'reassign' : 'approve', `ใช้รถร่วมกับ ${h.id} (${(vehicle(ha.vehicleId) || {}).name || ''} · ${destName(h)})${note ? ' · ' + note : ''}`));
+          r.history.push(H(['approved', 'ontrip'].includes(was) ? 'reassign' : 'approve', `ใช้รถร่วมกับ ${h.id} (${(vehicle(ha.vehicleId) || {}).name || ''} · ${destName(h)})${plan ? ` · นัดรถออก ${hm(plan.departAt)} กลับประมาณ ${hm(plan.backAt)} น. · ส่งลำดับที่ ${plan.order.indexOf(r.id) + 1}/${plan.order.length}` : ''}${note ? ' · ' + note : ''}`));
         } else if (action === 'approve') {
           if (!assignments || !assignments.length) throw new Error('กรุณาเลือกรถอย่างน้อย 1 คัน');
           delete r.ride;
@@ -1443,6 +1492,20 @@ const Store = (() => {
           r.history.push(H(action, note));
         } else throw new Error('คำสั่งไม่ถูกต้อง');
         return r;
+      });
+      if (plan) await api.setRidePlan(ride.hostId, plan);
+      return out;
+    },
+    // แอดมิน: นัดเวลาออก/กลับรวม + ลำดับการส่ง ของเที่ยวที่มีคำขออื่นใช้รถร่วม (เก็บที่เที่ยวหลัก)
+    async setRidePlan(hostId, pl) {
+      needAdmin();
+      const h = request(hostId); if (!h) throw new Error('ไม่พบเที่ยวหลัก');
+      const rs = ridersOf(h); if (!rs.length) throw new Error('เที่ยวนี้ไม่มีคำขอที่ใช้รถร่วม');
+      const plan = cleanPlan(pl, [h.id, ...rs.map(x => x.id)]);
+      return mutateReq(hostId, x => {
+        x.rideplan = plan;
+        x.history.push(H('rideplan', `รถออก ${hm(plan.departAt)} · กลับประมาณ ${hm(plan.backAt)} น. · ลำดับส่ง ${plan.order.join(' → ')}`));
+        return x;
       });
     },
     // แอดมิน: บันทึกคำขอเองกรณีฉุกเฉิน (ไม่ติดกฎล่วงหน้า) และอนุมัติทันทีได้
