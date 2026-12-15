@@ -886,6 +886,7 @@ const Store = (() => {
       else if (isDriver(me)) unsubs.push(col('ot').where('driverEmail', '==', me.email).onSnapshot(s => { db = { ...db, ot: s.docs.map(d => d.data()) }; emit(); }, onErr('ot')));
       if (isBack(me)) unsubs.push(col('ratings').where('at', '>=', historyCutoff().toISOString()).onSnapshot(s => { const mp = new Map(); s.docs.forEach(d => mp.set(d.id, d.data())); rateMaps.recent = mp; mergeRatings(); }, onErr('ratings')));
     }
+    const deny = m => Object.assign(new Error(m), { deny: true });   // บัญชีใช้ไม่ได้จริง → ออกจากระบบ
     async function loadMe(fu) {
       const email = String(fu.email || '').toLowerCase();
       const ref = fs.collection('users').doc(email);
@@ -898,13 +899,13 @@ const Store = (() => {
       const isGoogle = (fu.providerData || []).some(p => p.providerId === 'google.com');
       if (!u) {
         const okDomain = isGoogle && (DOMAINS.some(d => email.endsWith('@' + d)) || BOOT.includes(email));
-        if (!okDomain) throw new Error('บัญชีนี้ยังไม่ได้รับอนุญาตให้ใช้งาน (ใช้ได้เฉพาะอีเมล @' + DOMAINS[0] + ' หรืออีเมลที่แอดมินเพิ่มไว้)');
+        if (!okDomain) throw deny('บัญชีนี้ยังไม่ได้รับอนุญาตให้ใช้งาน (ใช้ได้เฉพาะอีเมล @' + DOMAINS[0] + ' หรืออีเมลที่แอดมินเพิ่มไว้)');
         if (!net) throw new Error('เชื่อมต่อฐานข้อมูลไม่ได้ — ตรวจอินเทอร์เน็ตแล้วเข้าสู่ระบบใหม่อีกครั้ง');
         const nu = { email, name: fu.displayName || '', dept: '', phone: '', position: 'ครู', roles: BOOT.includes(email) ? ['teacher', 'admin', 'superadmin'] : ['teacher'], active: true, provider: 'google', needsProfile: true, createdAt: nowISO(), photoURL: fu.photoURL || '' };
         // สร้างเฉพาะเมื่อยังไม่มีจริง (ธุรกรรมอ่านจากเซิร์ฟเวอร์อีกครั้ง) — มีอยู่แล้ว = ใช้ของเดิม ไม่เขียนทับ
         u = await fs.runTransaction(async t => { const s = await t.get(ref); if (s.exists) return s.data(); t.set(ref, nu); return nu; });
       }
-      if (!u.active) throw new Error('บัญชีนี้ถูกปิดการใช้งาน กรุณาติดต่อแอดมิน');
+      if (!u.active) throw deny('บัญชีนี้ถูกปิดการใช้งาน กรุณาติดต่อแอดมิน');
       // ติดตามโปรไฟล์ตัวเอง (แยกจากตัวรับฟังข้อมูล ไม่ให้ startData ปิดทิ้ง)
       // แอดมินเปลี่ยนสิทธิ์ → โหลดข้อมูลตามสิทธิ์ใหม่ทันที · ปิดการใช้งาน → ออกจากระบบทันที
       stopProfile();
@@ -933,17 +934,28 @@ const Store = (() => {
     let noThumb = false;   // Apps Script ยังไม่ได้ Deploy รุ่นที่มีคำสั่ง thumb
     return {
       async start() {
-        auth.onAuthStateChanged(async fu => {
+        // โหลดโปรไฟล์หลังเข้าสู่ระบบ · ออกจากระบบเฉพาะบัญชีไม่ได้รับอนุญาต/ถูกปิด (e.deny)
+        // ปัญหาชั่วคราว (เน็ตหลุด/เซิร์ฟเวอร์ช้า/Firestore ค้าง) → ไม่ออกจากระบบ: แสดงหน้ากำลังโหลด แล้วลองใหม่เอง
+        // (เดิมสั่งออกจากระบบทุกครั้งที่โหลดไม่สำเร็จ → ครู/แอดมินหลุดออกจากระบบบ่อย และกดบันทึกช่วงนั้นแล้วระบบไม่รู้ว่าเป็นใคร)
+        let tries = 0, timer = 0;
+        const WAIT = [2, 4, 8, 15, 30];
+        const enter = async fu => {
+          clearTimeout(timer);
           stopAll(); stopProfile();
           if (!fu) { me = null; authState = 'out'; db = emptyDb(); emit(); return; }
-          try { me = await loadMe(fu); authError = ''; authState = 'in'; setTimeout(() => { if (!healing) sessionStorage.removeItem(HEAL); }, 6e4); startData(); emit(); }
+          try { me = await loadMe(fu); tries = 0; authError = ''; authState = 'in'; setTimeout(() => { if (!healing) sessionStorage.removeItem(HEAL); }, 6e4); startData(); emit(); }
           catch (e) {
-            stopProfile();
-            // ฐานข้อมูลในเครื่องค้าง: ไม่ออกจากระบบ (ไม่ต้องเข้าสู่ระบบใหม่) — ซ่อมแล้วโหลดหน้าใหม่
-            if (fsBroken(e)) { authError = 'กำลังโหลดข้อมูลใหม่…'; me = null; authState = 'out'; emit(); if (await healFs()) return; authError = HEAL_MSG; emit(); return; }
-            authError = friendly(e).message; me = null; authState = 'out'; await auth.signOut(); emit();
+            stopProfile(); me = null;
+            if (fsBroken(e)) { authError = ''; authState = 'loading'; emit(); if (await healFs()) return; authError = HEAL_MSG; authState = 'out'; emit(); return; }
+            if (e && e.deny) { authError = e.message; authState = 'out'; await auth.signOut(); emit(); return; }
+            console.warn('โหลดโปรไฟล์ไม่สำเร็จ — ลองใหม่', e);
+            if (tries < WAIT.length) { authState = 'loading'; emit(); timer = setTimeout(() => { if (auth.currentUser && auth.currentUser.uid === fu.uid) enter(auth.currentUser); }, WAIT[tries++] * 1000); return; }
+            tries = 0; authError = friendly(e).message + ' — กรุณาเข้าสู่ระบบอีกครั้ง'; authState = 'out'; await auth.signOut(); emit();
           }
-        });
+        };
+        // เน็ตกลับมา → ลองใหม่ทันที ไม่ต้องรอรอบถัดไป
+        window.addEventListener('online', () => { if (authState === 'loading' && tries && auth.currentUser) enter(auth.currentUser); });
+        auth.onAuthStateChanged(fu => { tries = 0; enter(fu); });
       },
       histState: () => histState,
       dataLoading: () => pend.size > 0,
@@ -1349,6 +1361,7 @@ const Store = (() => {
       return out[0];
     },
     async updateRequest(id, input) {
+      if (!me) throw new Error('หลุดจากระบบ — กรุณาเข้าสู่ระบบอีกครั้ง แล้วบันทึกใหม่');
       const admin = isAdmin(me);
       const canEdit = r => admin || (r.requester.email === me.email && ['pending', 'revise'].includes(r.status));
       const EDIT_MSG = 'แก้ไขได้เฉพาะคำขอที่ยังรอตรวจสอบหรือถูกส่งกลับให้แก้ไข';
@@ -1563,6 +1576,7 @@ const Store = (() => {
     // เลขไมล์บังคับ (คนขับ) ทั้งตอนออกและตอนกลับ · แอดมินบันทึกแทนไม่บังคับ
     _needOdo(x, what) { const n = x === '' || x == null ? null : +x; if (!isAdmin(me) && (n == null || !(n >= 0))) throw new Error(`กรุณากรอกเลขไมล์${what} (ดูจากหน้าปัดรถ)`); },
     async createMedical(o) {
+      if (!me) throw new Error('หลุดจากระบบ — กรุณาเข้าสู่ระบบอีกครั้ง แล้วบันทึกใหม่');
       const admin = isAdmin(me);
       const drv = admin && o.driverId ? driver(o.driverId) : driverOfUser(me);
       if (!drv) throw new Error(admin ? 'กรุณาเลือกคนขับ' : 'บัญชีนี้ยังไม่ได้ผูกกับรายชื่อพนักงานขับรถ — ติดต่อแอดมิน');
@@ -1652,6 +1666,7 @@ const Store = (() => {
     },
     // o = { vehicleId, kind, kindOther, place, odoStart, departAt, note } · แอดมินเพิ่ม driverId
     async createService(o) {
+      if (!me) throw new Error('หลุดจากระบบ — กรุณาเข้าสู่ระบบอีกครั้ง แล้วบันทึกใหม่');
       const admin = isAdmin(me);
       const drv = admin && o.driverId ? driver(o.driverId) : driverOfUser(me);
       if (!drv) throw new Error(admin ? 'กรุณาเลือกคนขับ' : 'บัญชีนี้ยังไม่ได้ผูกกับรายชื่อพนักงานขับรถ — ติดต่อแอดมิน');
@@ -1708,6 +1723,7 @@ const Store = (() => {
       });
     },
     async createSupply(o) {
+      if (!me) throw new Error('หลุดจากระบบ — กรุณาเข้าสู่ระบบอีกครั้ง แล้วบันทึกใหม่');
       const admin = isAdmin(me);
       const drv = admin && o.driverId ? driver(o.driverId) : driverOfUser(me);
       if (!drv) throw new Error(admin ? 'กรุณาเลือกคนขับ' : 'บัญชีนี้ยังไม่ได้ผูกกับรายชื่อพนักงานขับรถ — ติดต่อแอดมิน');
@@ -1760,6 +1776,7 @@ const Store = (() => {
     garbageVehicle: () => db.vehicles.find(v => v.id === db.settings.garbageVehicleId) || db.vehicles.find(v => /ขยะ/.test(v.name || '')) || null,
     garbagePlace: () => String(db.settings.garbagePlace || '').trim() || 'จุดทิ้งขยะ',
     async createGarbage(o = {}) {
+      if (!me) throw new Error('หลุดจากระบบ — กรุณาเข้าสู่ระบบอีกครั้ง แล้วบันทึกใหม่');
       const admin = isAdmin(me);
       const drv = admin && o.driverId ? driver(o.driverId) : driverOfUser(me);
       if (!drv) throw new Error('บัญชีนี้ยังไม่ได้ผูกกับรายชื่อพนักงานขับรถ — ติดต่อแอดมิน');
@@ -1812,6 +1829,7 @@ const Store = (() => {
     },
     // แอดมินบันทึกแทน + เลือกรถ (assignments) = จัดรถและอนุมัติทันที เข้างานของคนขับเลย · ไม่เลือก = รอจัดรถเหมือนเดิม
     async createOrder(input, { by = '', assignments = [] } = {}) {
+      if (!me) throw new Error('หลุดจากระบบ — กรุณาเข้าสู่ระบบอีกครั้ง แล้วบันทึกใหม่');
       const admin = isAdmin(me);
       if (!admin && !isExec(me)) throw new Error('เฉพาะผู้บริหารหรือแอดมิน');
       const x = cleanReqInput({ ...input, category: 'other', categoryOther: 'ภารกิจตามคำสั่งผู้อำนวยการ', attachments: [] });
