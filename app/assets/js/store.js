@@ -47,7 +47,7 @@ const Store = (() => {
     free: { label: 'ว่าง', tone: 'free' }, booked: { label: 'มีคิววันนี้', tone: 'booked' },
     ontrip: { label: 'กำลังเดินทาง', tone: 'live', pulse: true }, maint: { label: 'ซ่อมบำรุง', tone: 'bad' }, off: { label: 'งดให้บริการ', tone: 'mute' }
   };
-  const KINDS = { van: 'รถตู้', bus: 'รถบัส', minibus: 'รถโดยสาร 6 ล้อ', car: 'รถเก๋ง', suv: 'รถอเนกประสงค์ (SUV)', pickup: 'รถกระบะ', truck: 'รถบรรทุก', special: 'รถเฉพาะกิจ' };
+  const KINDS = { van: 'รถตู้', bus: 'รถบัส', minibus: 'รถโดยสาร 6 ล้อ', car: 'รถเก๋ง', suv: 'รถอเนกประสงค์ (SUV)', pickup: 'รถกระบะ', truck: 'รถบรรทุก', truck6: 'รถบรรทุก 6 ล้อ', special: 'รถเฉพาะกิจ' };
   // ชนิดรถที่ใช้รับส่งคน (แสดงก่อนตอนแอดมินจัดรถ · ชนิดอื่นซ่อนไว้ใต้ปุ่ม "แสดงรถประเภทอื่น")
   const PASSENGER_KINDS = ['van', 'bus', 'minibus', 'car', 'suv'];
   // รถใช้งานนอกโรงเรียน (นับใน "รถว่าง X/Y" และสรุปไลน์) · ยังไม่ตั้งค่า = รถตู้/รถบัส/รถ 6 ล้อ
@@ -1620,7 +1620,8 @@ const Store = (() => {
     supplyVehicles() {
       const ids = db.settings.supplyVehicles || [];
       const vs = db.vehicles.filter(v => v.active !== false);
-      return ids.length ? vs.filter(v => ids.includes(v.id)) : vs.filter(v => v.kind === 'van' || (/กระบะ/.test(v.name || '') && /(^|\D)0?9(\D|$)/.test(v.name || '')));
+      // ไม่ได้ตั้งค่า = รถตู้ทุกคัน + กระบะ 09 + รถ 6 ล้อ (รถโดยสาร 6 ล้อ / รถบรรทุก 6 ล้อ) ไว้ขนของใหญ่
+      return ids.length ? vs.filter(v => ids.includes(v.id)) : vs.filter(v => v.kind === 'van' || v.kind === 'minibus' || v.kind === 'truck6' || (/กระบะ/.test(v.name || '') && /(^|\D)0?9(\D|$)/.test(v.name || '')));
     },
     supplyKinds: () => SUPPLY_KIND, supplyKind, supplyLabel, loanState, openLoans,
     // แอดมิน: ปิดรายการยืม (คืนแล้วโดยไม่ได้บันทึกงานคืน / ไม่ต้องคืน) · open = เปิดรายการกลับมา

@@ -2819,3 +2819,8 @@ html:not(.vm-adm) .vm-pick, html:not(.vm-adm) .vm-sep { display: none !important
 .dh-loan .shop-row.over { background: #fdecea; border-color: #f1b5ad; color: #8c1d12; } .dh-loan .shop-row.over > .i { color: var(--bad); }
 .dh-loan .shop-row.today { border-color: #e0a100; }
 .lt640 .sp-kind span { font-size: .82rem; min-height: 52px; flex-direction: column; gap: 3px; }
+.sp-kind.two { grid-template-columns: repeat(2, 1fr); }
+.sp-sub { grid-template-columns: repeat(2, 1fr); margin-top: -6px; padding: 8px; border-radius: 14px; background: #fff8ee; border: 1px dashed #f0c48a; }
+.sp-sub .sp-k span { min-height: 40px; font-size: .86rem; }
+.sp-sub .sp-k input:checked + span { background: #c96a00; border-color: #c96a00; color: #fff; box-shadow: none; }
+.lt640 .sp-sub .sp-k span { min-height: 42px; flex-direction: row; }

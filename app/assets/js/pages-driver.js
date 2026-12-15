@@ -283,7 +283,12 @@
       title: `<span class="sp-ttl">${icon('package')} ออกซื้อ / รับ / ยืม / คืนของ</span>`, size: 'lg',
       body: `<form id="spF" class="stack em-form sp-form">
         <div class="note-box warn-y">${icon('info')}<div>งานประจำของฝ่ายบริการ · <b>ไม่ต้องขอ/รออนุมัติ</b> · กลับถึงแล้วกด "ถึงโรงเรียนแล้ว" ใส่เลขไมล์ได้เลย</div></div>
-        <div class="sp-kind" role="radiogroup" aria-label="ประเภทงาน">${Object.entries(K).map(([k, l]) => `<label class="sp-k"><input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''}><span>${icon(k === 'buy' ? 'package' : k === 'borrow' ? 'arrowDL' : 'arrowUR')} ${l}${k === 'return' && loans.length ? ` <b class="sp-n">${loans.length}</b>` : ''}</span></label>`).join('')}</div>
+        <div class="sp-kind two" role="radiogroup" aria-label="ประเภทงาน">
+          <label class="sp-k"><input type="radio" name="grp" value="buy" ${kind === 'buy' ? 'checked' : ''}><span>${icon('package')} ซื้อ / รับของ</span></label>
+          <label class="sp-k"><input type="radio" name="grp" value="loan" ${kind !== 'buy' ? 'checked' : ''}><span>${icon('refresh')} ยืม / คืนของ${loans.length ? ` <b class="sp-n">${loans.length}</b>` : ''}</span></label></div>
+        <div class="sp-kind sp-sub" data-k="borrow return" role="radiogroup" aria-label="ยืมหรือคืน">
+          <label class="sp-k"><input type="radio" name="kind" value="borrow" ${kind !== 'return' ? 'checked' : ''}><span>${icon('arrowDL')} ยืมของ</span></label>
+          <label class="sp-k"><input type="radio" name="kind" value="return" ${kind === 'return' ? 'checked' : ''}><span>${icon('arrowUR')} คืนของ${loans.length ? ` <b class="sp-n">${loans.length}</b>` : ''}</span></label></div>
         ${admin ? `<div class="field"><label>คนขับ <b class="req">*</b></label><select name="driverId"><option value="">— เลือกคนขับ —</option>${drivers.map(d => `<option value="${d.id}" ${d.id === driverId ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>` : ''}
         <div class="field"><label>รถที่ใช้ <b class="req">*</b></label>
           <select name="vehicleId" class="em-sel">${defV ? '' : '<option value="">— เลือกรถ —</option>'}${vs.map(v => { const busy = onTrip(v.id); return `<option value="${v.id}" ${v.id === defV ? 'selected' : ''} ${busy ? 'disabled' : ''}>${esc(v.name)}${v.plate ? ' · ' + esc(v.plate) : ''}${busy ? ' (กำลังเดินทาง)' : ''}</option>`; }).join('')}</select></div>
@@ -310,10 +315,10 @@
         const f = el.querySelector('#spF');
         const odoOf = () => { f.odoStart.placeholder = odoPh(f.vehicleId.value); };
         // แสดงเฉพาะช่องของประเภทงานที่เลือก
-        const kindOf = () => (f.querySelector('[name=kind]:checked') || {}).value || 'buy';
+        const kindOf = () => (f.querySelector('[name=grp]:checked') || {}).value === 'buy' ? 'buy' : (f.querySelector('[name=kind]:checked') || {}).value || 'borrow';
         const showK = () => { const k = kindOf(); f.querySelectorAll('[data-k]').forEach(x => { x.hidden = !x.dataset.k.split(' ').includes(k); }); };
         f.addEventListener('change', e => {
-          if (e.target.name === 'kind') showK();
+          if (e.target.name === 'kind' || e.target.name === 'grp') showK();
           if (e.target.name === 'vehicleId') odoOf();
           if (e.target.name === 'shopSel') { const o = e.target.value === '_'; f.shopOther.hidden = !o; if (o) f.shopOther.focus(); }
           if (e.target.name === 'deptSel') { const o = e.target.value === '_'; f.deptOther.hidden = !o; if (o) f.deptOther.focus(); }
@@ -323,7 +328,7 @@
       },
       actions: [{ label: 'ยกเลิก', value: null }, { label: admin ? 'บันทึก' : 'ออกเดินทาง', kind: 'btn-gold', icon: 'navigation', onClick: async el => {
         const f = el.querySelector('#spF'), g = n => (f.querySelector(`[name=${n}]:checked`) || f.querySelector(`[name=${n}]:not([type=radio])`) || {}).value || '';
-        const kd = g('kind') || 'buy', ss = g('shopSel');
+        const kd = g('grp') === 'buy' ? 'buy' : g('kind') || 'borrow', ss = g('shopSel');
         const shop = kd === 'borrow' ? f.loanPlace.value.trim() : kd === 'return' ? f.retPlace.value.trim() : ss === '_' ? f.shopOther.value.trim() : ss;
         const loanIds = [...f.querySelectorAll('[name=loanIds]:checked')].map(x => x.value);
         const departAt = admin || (f.late && f.late.checked) ? f.departAt.value : '';
