@@ -262,7 +262,8 @@
     }).then(r => { if (r) UI.toast(admin ? `บันทึกงานฉุกเฉิน ${r.id} แล้ว` : 'บันทึกออกงานฉุกเฉินแล้ว — แจ้งแอดมินแล้ว · กลับถึงแล้วกด "ถึงโรงเรียนแล้ว"', 'ok'); return r; });
   };
   // ═══ ออกซื้อ/รับของ: เลือกรถ · ร้าน · ฝ่ายที่สั่ง (ไม่บังคับ) → ออกเลย · กลับถึงไม่ต้องให้ใครลงชื่อ ═══
-  Pages._supplyModal = async ({ admin = false, driverId = '' } = {}) => {
+  // kind = buy | borrow | return · loanId = เลือกรายการยืมไว้ก่อน (กด "ไปคืน" จากรายการของยืมค้างคืน)
+  Pages._supplyModal = async ({ admin = false, driverId = '', kind = 'buy', loanId = '' } = {}) => {
     const myD = S.driverOfUser(S.me);
     const mem = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
     const onTrip = id => S.db.requests.some(r => (r.assignments || []).some(a => a.vehicleId === id && a.status === 'ontrip'));
@@ -275,17 +276,28 @@
     const depts = [...new Set(S.db.requests.filter(r => r.supply && r.supply.dept).map(r => r.supply.dept).concat(S.db.users.map(u => u.dept)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'th'));
     const nowL = fmt.local(new Date()), minL = fmt.local(new Date(Date.now() - 24 * 36e5));
     const drivers = S.db.drivers.filter(d => d.active !== false && !d.standby);
+    const loans = S.openLoans(), K = S.supplyKinds(), dm = s => fmt.dayMonth(UI.dayOf(s));
+    const places = [...new Set(S.db.requests.filter(r => r.supply && r.supply.kind === 'borrow').map(r => r.supply.shop).filter(Boolean))];
+    const due0 = (() => { const d = new Date(Date.now() + 7 * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
     return UI.modal({
-      title: `<span class="sp-ttl">${icon('package')} ออกซื้อ / รับของ</span>`, size: 'lg',
+      title: `<span class="sp-ttl">${icon('package')} ออกซื้อ / รับ / ยืม / คืนของ</span>`, size: 'lg',
       body: `<form id="spF" class="stack em-form sp-form">
         <div class="note-box warn-y">${icon('info')}<div>งานประจำของฝ่ายบริการ · <b>ไม่ต้องขอ/รออนุมัติ</b> · กลับถึงแล้วกด "ถึงโรงเรียนแล้ว" ใส่เลขไมล์ได้เลย</div></div>
+        <div class="sp-kind" role="radiogroup" aria-label="ประเภทงาน">${Object.entries(K).map(([k, l]) => `<label class="sp-k"><input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''}><span>${icon(k === 'buy' ? 'package' : k === 'borrow' ? 'arrowDL' : 'arrowUR')} ${l}${k === 'return' && loans.length ? ` <b class="sp-n">${loans.length}</b>` : ''}</span></label>`).join('')}</div>
         ${admin ? `<div class="field"><label>คนขับ <b class="req">*</b></label><select name="driverId"><option value="">— เลือกคนขับ —</option>${drivers.map(d => `<option value="${d.id}" ${d.id === driverId ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select></div>` : ''}
         <div class="field"><label>รถที่ใช้ <b class="req">*</b></label>
           <select name="vehicleId" class="em-sel">${defV ? '' : '<option value="">— เลือกรถ —</option>'}${vs.map(v => { const busy = onTrip(v.id); return `<option value="${v.id}" ${v.id === defV ? 'selected' : ''} ${busy ? 'disabled' : ''}>${esc(v.name)}${v.plate ? ' · ' + esc(v.plate) : ''}${busy ? ' (กำลังเดินทาง)' : ''}</option>`; }).join('')}</select></div>
-        <div class="field"><label>ไปที่ร้าน / สถานที่ <b class="req">*</b></label>
+        <div class="field" data-k="return"><label>รายการที่จะคืน <span class="hint">(เลือกได้หลายรายการ · ของที่ยืมไว้และยังไม่คืน)</span></label>
+          ${loans.length ? `<div class="sp-loans">${loans.map(r => { const st = S.loanState(r); return `<label class="sp-loan ${st.overdue ? 'over' : ''}"><input type="checkbox" name="loanIds" value="${r.id}" ${r.id === loanId || (loans.length === 1 && kind === 'return') ? 'checked' : ''}><span><b>${esc(r.supply.items || '-')}</b><small>จาก ${esc(r.supply.shop)} · ยืม ${dm(r.startAt)} · ${st.overdue ? `<b>เลยกำหนดคืน ${dm(st.due)}</b>` : st.due ? `กำหนดคืน ${dm(st.due)}` : 'ไม่ได้ระบุกำหนดคืน'} · ${r.id}</small></span></label>`; }).join('')}</div>` : `<p class="hint">${icon('info')} ไม่มีรายการยืมที่ค้างคืน — ระบุสถานที่และรายการของที่คืนด้านล่าง</p>`}
+          <input name="retPlace" class="sp-ret-other" placeholder="คืนที่ไหน (ถ้าไม่ได้เลือกจากรายการ)" list="spPlaces"></div>
+        <div class="field" data-k="borrow"><label>ยืมจาก (หน่วยงาน / สถานที่) <b class="req">*</b></label><input name="loanPlace" placeholder="เช่น โรงเรียนธัญบุรี / อบต.คลองหก" list="spPlaces"></div>
+        <datalist id="spPlaces">${places.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
+        <div class="field" data-k="borrow return"><label>รายการของ <b class="req" data-k="borrow">*</b><span class="hint" data-k="return">(ไม่บังคับ ถ้าเลือกรายการด้านบนแล้ว)</span></label><textarea name="items" rows="2" placeholder="เช่น โต๊ะพับ 20 ตัว · เต็นท์ 2 หลัง"></textarea></div>
+        <div class="field" data-k="borrow"><label>กำหนดคืน <b class="req">*</b></label><input name="dueDate" type="date" value="${due0}" min="${fmt.localDate ? fmt.localDate(new Date()) : ''}"><span class="hint">ระบบเตือนแอดมินและคนขับเมื่อใกล้/เลยกำหนด</span></div>
+        <div class="field" data-k="buy"><label>ไปที่ร้าน / สถานที่ <b class="req">*</b></label>
           <select name="shopSel" class="em-sel"><option value="">— เลือกร้าน / สถานที่ —</option>${shops.map(h => `<option value="${esc(h)}">${esc(h)}</option>`).join('')}<option value="_">อื่น ๆ (พิมพ์เอง)</option></select>
           <input name="shopOther" class="em-hos-other" placeholder="ชื่อร้าน / สถานที่ *" hidden></div>
-        <div class="field"><label>ฝ่ายที่สั่งซื้อ <span class="hint">(ไม่บังคับ)</span></label>
+        <div class="field" data-k="buy borrow"><label><span data-k="buy">ฝ่ายที่สั่งซื้อ</span><span data-k="borrow">ฝ่ายที่ขอยืม</span> <span class="hint">(ไม่บังคับ)</span></label>
           <select name="deptSel" class="em-sel"><option value="">— ไม่ระบุ —</option>${depts.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}<option value="_">อื่น ๆ (พิมพ์เอง)</option></select>
           <input name="deptOther" class="em-hos-other" placeholder="ชื่อฝ่าย / งาน" hidden></div>
         <div class="grid2">
@@ -297,25 +309,33 @@
       onOpen(el) {
         const f = el.querySelector('#spF');
         const odoOf = () => { f.odoStart.placeholder = odoPh(f.vehicleId.value); };
+        // แสดงเฉพาะช่องของประเภทงานที่เลือก
+        const kindOf = () => (f.querySelector('[name=kind]:checked') || {}).value || 'buy';
+        const showK = () => { const k = kindOf(); f.querySelectorAll('[data-k]').forEach(x => { x.hidden = !x.dataset.k.split(' ').includes(k); }); };
         f.addEventListener('change', e => {
+          if (e.target.name === 'kind') showK();
           if (e.target.name === 'vehicleId') odoOf();
           if (e.target.name === 'shopSel') { const o = e.target.value === '_'; f.shopOther.hidden = !o; if (o) f.shopOther.focus(); }
           if (e.target.name === 'deptSel') { const o = e.target.value === '_'; f.deptOther.hidden = !o; if (o) f.deptOther.focus(); }
           if (e.target.name === 'late') f.departAt.hidden = !e.target.checked;
         });
-        odoOf();
+        odoOf(); showK();
       },
       actions: [{ label: 'ยกเลิก', value: null }, { label: admin ? 'บันทึก' : 'ออกเดินทาง', kind: 'btn-gold', icon: 'navigation', onClick: async el => {
         const f = el.querySelector('#spF'), g = n => (f.querySelector(`[name=${n}]:checked`) || f.querySelector(`[name=${n}]:not([type=radio])`) || {}).value || '';
-        const ss = g('shopSel'), shop = ss === '_' ? f.shopOther.value.trim() : ss;
+        const kd = g('kind') || 'buy', ss = g('shopSel');
+        const shop = kd === 'borrow' ? f.loanPlace.value.trim() : kd === 'return' ? f.retPlace.value.trim() : ss === '_' ? f.shopOther.value.trim() : ss;
+        const loanIds = [...f.querySelectorAll('[name=loanIds]:checked')].map(x => x.value);
         const departAt = admin || (f.late && f.late.checked) ? f.departAt.value : '';
         const dept = f.deptSel.value === '_' ? f.deptOther.value.trim() : f.deptSel.value;
         if (!(await odoCheck({ start: f.odoStart.value, last: lastOdo(g('vehicleId')), needStart: true, admin }))) return false;
-        const r = await S.createSupply({ vehicleId: g('vehicleId'), shop, dept, odoStart: f.odoStart.value, departAt, note: f.note.value, ...(admin ? { driverId: f.driverId.value } : {}) });
-        try { localStorage.setItem('vb-sup-v', r.assignments[0].vehicleId); localStorage.setItem('vb-sup-shop', shop); } catch (e) { /* ไม่จำก็ได้ */ }
+        if (kd === 'borrow' && !f.items.value.trim()) { UI.toast('กรุณาระบุรายการของที่ยืม', 'error'); return false; }
+        if (kd === 'return' && !loanIds.length && !shop) { UI.toast('กรุณาเลือกรายการที่จะคืน หรือระบุสถานที่', 'error'); return false; }
+        const r = await S.createSupply({ kind: kd, vehicleId: g('vehicleId'), shop, dept: kd === 'return' ? '' : dept, items: kd === 'buy' ? '' : f.items.value, dueDate: kd === 'borrow' ? f.dueDate.value : '', loanIds: kd === 'return' ? loanIds : [], odoStart: f.odoStart.value, departAt, note: f.note.value, ...(admin ? { driverId: f.driverId.value } : {}) });
+        try { localStorage.setItem('vb-sup-v', r.assignments[0].vehicleId); if (kd === 'buy') localStorage.setItem('vb-sup-shop', shop); } catch (e) { /* ไม่จำก็ได้ */ }
         return r;
       } }]
-    }).then(r => { if (r) UI.toast(admin ? `บันทึกงานซื้อ/รับของ ${r.id} แล้ว` : 'บันทึกออกซื้อ/รับของแล้ว — กลับถึงแล้วกด "กลับถึงโรงเรียนแล้ว"', 'ok'); return r; });
+    }).then(r => { if (r) { const l = S.supplyLabel(r); UI.toast(admin ? `บันทึกงาน${l} ${r.id} แล้ว` : `บันทึกออก${l}แล้ว — กลับถึงแล้วกด "กลับถึงโรงเรียนแล้ว"`, 'ok'); } return r; });
   };
 
   // ═══ นำรถไปซ่อม / ดูแลรถ: เลือกรถ · ไปทำอะไร (ปุ่มใหญ่) · อู่/สถานที่ · เลขไมล์ → ออกเลย · ไม่ต้องขออนุมัติ ═══
@@ -396,6 +416,8 @@
     if (await UI.confirm('มีค่าซ่อม / ค่าบริการที่ต้องบันทึกไหม? (ถ่ายรูปบิลได้เลย)', { title: 'ค่าซ่อม', ok: 'บันทึกค่าซ่อม' })) Pages._expenseModal(S.request(r.id), a.vehicleId);
   }
   // การ์ด "รถอยู่ที่อู่" (หน้าแรกคนขับทุกคน)
+  // ของที่ยืมมาแล้วยังไม่คืน (ทุกคนขับเห็น) · เลยกำหนด = สีแดง · ปุ่ม "ไปคืน" เปิดงานคืนของพร้อมเลือกรายการนี้ไว้
+  const loanCards = (drv = '') => { const xs = S.openLoans(); return xs.length ? `<div class="dh-shop dh-loan">${xs.map(r => { const st = S.loanState(r), dd = st.due ? fmt.dayMonth(UI.dayOf(st.due)) : ''; return `<div class="shop-row ${st.overdue ? 'over' : st.dueToday ? 'today' : ''}">${icon('package')}<div><b>ของยืม: ${esc(r.supply.items || '-')}</b><small>จาก ${esc(r.supply.shop)} · ยืม ${fmt.dayMonth(r.startAt)} · ${st.overdue ? `<b>เลยกำหนดคืน ${dd}</b>` : st.dueToday ? '<b>ครบกำหนดคืนวันนี้</b>' : dd ? 'กำหนดคืน ' + dd : 'ไม่ได้ระบุกำหนดคืน'}</small></div><button type="button" class="btn btn-gold btn-sm" data-spgo data-kind="return" data-loan="${r.id}" ${drv ? `data-drv="${drv}"` : ''}>ไปคืน</button></div>`; }).join('')}</div>` : ''; };
   const shopCards = () => { const xs = S.atShopList(); return xs.length ? `<div class="dh-shop">${xs.map(r => { const a = r.assignments[0] || {}, sv = r.service; return `<div class="shop-row">${icon('wrench')}<div><b>${esc(C.vName(a.vehicleId))} อยู่ที่อู่</b><small>${esc(sv.place || '')} · ${esc(S.serviceLabel(sv))} · ตั้งแต่ ${fmt.dayMonth(sv.leftAt)}${sv.expectBack ? ` · คาดว่าได้คืน ${fmt.dayMonth(UI.dayOf(sv.expectBack))}` : ''}</small></div><button type="button" class="btn btn-ok btn-sm" data-pickup="${r.id}">รับรถกลับแล้ว</button></div>`; }).join('')}</div>` : ''; };
 
   // ═══ รถขนขยะ: ปุ่มใหญ่ปุ่มเดียว "ออกไปทิ้งขยะ" ↔ "กลับถึงโรงเรียน" · วันละหลายรอบ · ไม่คิดค่าล่วงเวลา ═══
@@ -567,7 +589,7 @@
             ${row('เวลา', pl ? `<b>${fmt.range(pl.departAt, pl.backAt)}</b><small class="jx-sub">เวลานัดรวมคณะที่ใช้รถร่วม${pl.set ? '' : ' (ตามเวลาออกเร็วสุด/กลับช้าสุด)'}</small>` : fmt.range(r.startAt, r.endAt))}
             ${r.group ? row('ชุดงาน', `<b>${esc(C.groupLabel(r))}</b> · ${S.groupOf(r).filter(x => x.id !== r.id).map(x => `${esc(x.group.label)} ${fmt.dayMonth(x.startAt)} ${fmt.time(x.startAt)}`).join(' · ')}`, 'jx-grp') : ''}
             ${r.medical ? row('ผู้ป่วย', `${m.patients || '-'} คน`) + row('ผู้ดูแล', `${esc((m.carer || {}).name || '-')}${(m.carer || {}).phone ? ' · ' + tel(m.carer.phone) : ''}`) : ''}
-            ${r.supply && r.supply.dept ? row('ให้', esc(r.supply.dept)) : ''}
+            ${r.supply ? row('งาน', `<b>${esc(S.supplyLabel(r))}</b>${r.supply.items ? ' · ' + esc(r.supply.items) : ''}`) + (r.supply.dueDate ? (() => { const st = S.loanState(r); return row('กำหนดคืน', `${fmt.dayMonth(UI.dayOf(r.supply.dueDate))}${st && st.done ? ' · คืนแล้ว' : st && st.overdue ? ' · <b style="color:var(--bad)">เลยกำหนด</b>' : ''}`); })() : '') + ((r.supply.loanIds || []).length ? row('คืนตาม', r.supply.loanIds.join(', ')) : '') + (r.supply.dept ? row('ให้', esc(r.supply.dept)) : '') : ''}
             ${r.service ? row('ไปทำ', `<b>${esc(S.serviceLabel(r.service))}</b>${r.note ? ' · ' + esc(r.note) : ''}`) + (r.service.atShop ? row('รถ', r.service.backAt ? `ทิ้งไว้ที่อู่ ${fmt.dayMonth(r.service.leftAt)} · รับกลับ ${fmt.dayMonth(r.service.backAt)} โดย ${esc(r.service.backByName || '')}` : `<b>อยู่ที่อู่</b> ตั้งแต่ ${fmt.dayMonth(r.service.leftAt)}`, 'jx-note') : '') : ''}
             ${own ? '' : row('ขึ้นรถ', `${esc(r.pickup || '-')} · ${S.paxText(r)}`) + row('ผู้ขอ', `${esc(r.requester.name)}${ph ? ' · ' + tel(ph) : ''}`)}
             ${rs.length ? row('ลำดับส่ง', `<small class="jx-sub">${ord.length} คณะ ใช้รถร่วมกัน · ส่งตามลำดับ</small>` + ord.map((x, k) => { const p = x.contactPhone || x.requester.phone; return `<div class="jx-stop"><b>${k + 1}. ${esc(S.destName(x))}</b><small class="jx-sub">${esc(x.requester.name)}${p ? ' · ' + tel(p) : ''} · ${S.paxText(x)} · ขึ้นรถ ${esc(x.pickup || '-')} · ขอกลับ ${fmt.time(x.endAt)} น.${x.id === r.id ? ' · เที่ยวหลัก' : ''}</small></div>`; }).join(''), 'jx-ride') : ''}
@@ -599,7 +621,7 @@
       const em = e.target.closest('[data-emgo]'); if (em) { const r = await Pages._medicalModal(em.dataset.drv ? { admin: true, driverId: em.dataset.drv } : {}); if (r) App.render(); return; }
       const svg = e.target.closest('[data-svgo]'); if (svg) { const r = await Pages._serviceModal(svg.dataset.drv ? { admin: true, driverId: svg.dataset.drv } : {}); if (r) App.render(); return; }
       const pk = e.target.closest('[data-pickup]'); if (pk) { await pickupAction(pk.dataset.pickup); App.render(); return; }
-      const sp = e.target.closest('[data-spgo]'); if (sp) { const r = await Pages._supplyModal(sp.dataset.drv ? { admin: true, driverId: sp.dataset.drv } : {}); if (r) App.render(); return; }
+      const sp = e.target.closest('[data-spgo]'); if (sp) { const k = { kind: sp.dataset.kind || 'buy', loanId: sp.dataset.loan || '' }; const r = await Pages._supplyModal(sp.dataset.drv ? { admin: true, driverId: sp.dataset.drv, ...k } : k); if (r) App.render(); return; }
       const gb = e.target.closest('[data-gb]'); if (gb) { await garbageAction(gb.dataset.gb, gb); App.render(); return; }
       const fz = e.target.closest('[data-fs]'); if (fz) { try { localStorage.setItem('vb-fs', fz.dataset.fs); } catch (er) { /* ข้าม */ } fsApply(); App.render(); return; }
       const g = e.target.closest('[data-go]');
@@ -705,7 +727,7 @@
       const nav = (onTrip || soon) && C.gmapRoute(r.destinations);
       const own = r.medical || r.supply || r.garbage || r.service, ph = !own && (r.contactPhone || r.requester.phone);
       // สรุปเท่าที่คนขับต้องรู้: ขึ้นรถที่ไหน กี่คน (งานฉุกเฉิน = ผู้ป่วยกี่คน)
-      const brief = r.service ? `${icon('wrench')} ${esc(S.serviceLabel(r.service))}${r.note ? ' · ' + esc(r.note) : ''}` : r.medical ? `ผู้ป่วย ${r.medical.patients || '-'} คน · ผู้ดูแล ${esc((r.medical.carer || {}).name || '-')}` : r.supply ? (r.supply.dept ? `ให้${esc(r.supply.dept)}` : '') : `${icon('pin')} ขึ้นรถ ${esc(r.pickup || '-')} · ${S.paxText(r)}`;
+      const brief = r.service ? `${icon('wrench')} ${esc(S.serviceLabel(r.service))}${r.note ? ' · ' + esc(r.note) : ''}` : r.medical ? `ผู้ป่วย ${r.medical.patients || '-'} คน · ผู้ดูแล ${esc((r.medical.carer || {}).name || '-')}` : r.supply ? [S.supplyKind(r) !== 'buy' ? `${esc(S.supplyLabel(r))}${r.supply.items ? ': ' + esc(r.supply.items) : ''}` : '', r.supply.dept ? `ให้${esc(r.supply.dept)}` : ''].filter(Boolean).join(' · ') : `${icon('pin')} ขึ้นรถ ${esc(r.pickup || '-')} · ${S.paxText(r)}`;
       return `<div class="dh-next dh-next2 ${onTrip ? 'live' : ''}">
         <a class="dh-next-main" href="${jobHref(next)}" data-pop="${r.id}" data-i="${next.i}"><small>${onTrip ? '● กำลังเดินทางอยู่' : 'งานถัดไป · ' + (relDay(r.startAt) || dShort(r.startAt))}${r.group ? ` · <b class="grp-pill on-dark">${esc(C.groupLabel(r))}</b>` : ''}</small><h3>${esc(S.destName(r))}</h3>
           <p class="dh-line">${fmt.time(r.startAt).replace(' น.', '')} – ${multi ? dShort(r.endAt) + ' ' : ''}${fmt.time(r.endAt)} · ${esc(C.vName(next.a.vehicleId))}</p>${brief ? `<p class="dh-brief">${brief}</p>` : ''}</a>
@@ -717,12 +739,12 @@
       : gb ? '' : `<div class="dh-free">${icon('checkCircle')}<b>ตอนนี้ไม่มีงานที่ต้องออก</b></div>`;
     const svBtn = `<button type="button" class="em-go sv-go" data-svgo ${adminView ? `data-drv="${d.id}"` : ''}>${icon('wrench')}<span><b>ซ่อม / ดูแลรถ</b>${adminView ? '<small>บันทึกแทน</small>' : ''}</span></button>`;
     const go = gbDrvOf(d) ? `<div class="go-pair">${svBtn}</div>` : `<div class="go-pair ${d.standby ? '' : 'three'}"><button type="button" class="em-go" data-emgo ${adminView ? `data-drv="${d.id}"` : ''}>${icon('alert')}<span><b>ออกงานฉุกเฉิน</b>${adminView ? '<small>บันทึกแทน</small>' : ''}</span></button>
-      ${d.standby ? '' : `<button type="button" class="em-go sp-go" data-spgo ${adminView ? `data-drv="${d.id}"` : ''}>${icon('package')}<span><b>ออกซื้อ / รับของ</b>${adminView ? '<small>บันทึกแทน</small>' : ''}</span></button>`}${svBtn}</div>`;
+      ${d.standby ? '' : `<button type="button" class="em-go sp-go" data-spgo ${adminView ? `data-drv="${d.id}"` : ''}>${icon('package')}<span><b>ซื้อ / รับ / ยืม-คืนของ</b>${adminView ? '<small>บันทึกแทน</small>' : ''}</span></button>`}${svBtn}</div>`;
     const duty = !gb && Pages._todayDuty && Pages._todayDuty(d.id);
     return `<div class="dh-home">
       ${card}
       ${go}
-      ${shopCards()}
+      ${shopCards()}${loanCards(adminView ? d.id : '')}
       ${duty ? `<div class="dh-duty">${icon('clock')} ${duty}</div>` : ''}
       ${late.length ? `<div class="dh-late">${icon('alert')}<div><b>ยังไม่ได้กดสถานะ ${late.length} งาน</b>${late.map(j => `<a href="${jobHref(j)}">${dShort(j.r.startAt)} · ${esc(S.destName(j.r))}</a>`).join('')}</div></div>` : ''}
       ${noExp.length ? `<div class="dh-late dh-exp">${icon('fuel')}<div><b>ค่าใช้จ่ายงานที่กลับแล้ว ${noExp.length} งาน</b><small>กดชื่องานเพื่อบันทึก/เพิ่ม · ไม่มีค่าใช้จ่าย กด "ไม่มี" · บันทึกครบแล้ว กด "ครบแล้ว"</small>${noExp.map(j => `<div class="nx-row"><button type="button" data-fuel data-r="${j.r.id}" data-v="${j.a.vehicleId}">${dShort(j.r.startAt)} · ${esc(S.destName(j.r))}${nExp(j) ? ` <em class="nx-has">${nExp(j)} รายการ · เพิ่ม</em>` : ''}</button><button type="button" class="nx-none ${nExp(j) ? 'ok' : ''}" data-noexp="${j.r.id}|${j.a.vehicleId}">${nExp(j) ? 'ครบแล้ว' : 'ไม่มี'}</button></div>`).join('')}${noExpEmpty.length > 1 ? `<button type="button" class="nx-all" data-noexp="${noExpEmpty.map(j => `${j.r.id}|${j.a.vehicleId}`).join(',')}">${icon('check')} ไม่มีค่าใช้จ่ายทั้งหมด</button>` : ''}</div></div>` : ''}

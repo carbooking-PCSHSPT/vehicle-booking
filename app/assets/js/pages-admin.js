@@ -90,6 +90,8 @@
     rs.filter(r => r.order && r.status === 'pending').forEach(r => alerts.push({ red: true, ic: 'send', t: `${r.id} คำสั่งงานจาก ${esc(r.order.byName)} — รอจัดรถ/คนขับ`, h: `#/admin/requests/${r.id}` }));
     rs.filter(r => r.medical && !r.medical.ack).forEach(r => alerts.push({ red: true, ic: 'alert', t: `${r.id} งานฉุกเฉินนำส่งผู้ป่วย (${esc(C.vName((r.assignments[0] || {}).vehicleId))} · ${esc(C.dName((r.assignments[0] || {}).driverId))}) — รอแอดมินรับทราบ`, h: `#/admin/requests/${r.id}` }));
     rs.filter(r => r.status === 'approved' && r.assignments.some(a => !a.driverId)).forEach(r => alerts.push({ ic: 'wheel', t: `${r.id} ยังไม่ได้ระบุคนขับ`, h: `#/admin/requests/${r.id}` }));
+    // ของที่ยืมมา: เลยกำหนดคืน (แดง) · ครบกำหนดวันนี้/พรุ่งนี้
+    S.openLoans().forEach(r => { const st = S.loanState(r), tmr = st.due && UI.dayOf(st.due) - new Date(new Date().setHours(0, 0, 0, 0)) <= DAY; if (st.overdue || st.dueToday || tmr) alerts.push({ red: st.overdue, ic: 'package', t: `ของยืม: ${esc(r.supply.items || '-')} (จาก ${esc(r.supply.shop)}) — ${st.overdue ? 'เลยกำหนดคืน' : st.dueToday ? 'ครบกำหนดคืนวันนี้' : 'ครบกำหนดคืนพรุ่งนี้'} ${fmt.dayMonth(UI.dayOf(st.due))}`, h: `#/admin/requests/${r.id}` }); });
     rs.filter(r => r._rideLost && new Date(r.endAt) > now).forEach(r => alerts.push({ red: true, ic: 'users', t: `${r.id} เที่ยวที่ใช้รถร่วม (${r.ride.hostId}) ถูกยกเลิก — ต้องจัดรถใหม่`, h: `#/admin/requests/${r.id}` }));
     // คนขับแจ้งปัญหาตอนตรวจรถก่อนออกเดินทาง (3 วันล่าสุด)
     rs.forEach(r => (r.assignments || []).forEach(a => { if (a.check && !a.check.ok && !a.check.skipped && now - new Date(a.check.at) < 3 * DAY) alerts.push({ red: true, ic: 'shield', t: `${C.vName(a.vehicleId)} · คนขับแจ้งปัญหาก่อนออกเดินทาง: ${[...(a.check.miss || []), a.check.note].filter(Boolean).join(', ')}`, h: `#/admin/requests/${r.id}` }); }));
@@ -593,7 +595,11 @@
           <div class="row" style="margin-top:12px"><button class="btn btn-primary btn-sm" data-chg="1">${icon('check')} อนุมัติการแก้ไข</button><button class="btn btn-ghost btn-sm" data-chg="0">${icon('xCircle')} ไม่อนุมัติ</button></div></div>` : ''}
         ${r.order ? `<div class="note-box navy" style="margin-bottom:18px">${icon('send')}<div><b>คำสั่งงานรถจาก ${esc(r.order.byName)}</b> · ${fmt.dt(r.order.at)}${r.order.enteredByName ? ` · บันทึกแทนโดย ${esc(r.order.enteredByName)}` : ''}<br>ไม่ต้องมีบันทึกข้อความ · ${r.status === 'pending' ? '<b>เลือกรถ/คนขับ แล้วกดอนุมัติได้เลย</b>' : 'จัดรถแล้ว'}</div></div>` : ''}
         ${r.service ? `<div class="note-box warn-y" style="margin-bottom:18px">${icon('wrench')}<div><b>นำรถไป${esc(S.serviceLabel(r.service))}</b> · ${esc(r.service.place || '')}${r.note ? ` · ${esc(r.note)}` : ''}${r.service.backdated ? ' · บันทึกย้อนหลัง' : ''}${r.service.adminEntry ? ' · แอดมินบันทึกแทน' : ''}${r.service.atShop ? `<br><b>ทิ้งรถไว้ที่อู่</b> ${fmt.dt(r.service.leftAt)}${r.service.expectBack ? ` · คาดว่าได้คืน ${fmt.date(r.service.expectBack + 'T12:00:00')}` : ''} · ${r.service.backAt ? `รับกลับ ${fmt.dt(r.service.backAt)} โดย ${esc(r.service.backByName || '')}${r.service.backOdo != null ? ` · ไมล์ ${fmt.num(r.service.backOdo)}` : ''}` : '<b style="color:var(--bad)">ยังไม่ได้รับรถกลับ</b>'}` : ''}</div></div>` : ''}
-        ${r.supply ? `<div class="note-box warn-y" style="margin-bottom:18px">${icon('package')}<div><b>ออกซื้อ/รับของ</b> · ${esc(r.supply.shop)}${r.supply.dept ? ` · สั่งโดย ${esc(r.supply.dept)}` : ''}${r.supply.backdated ? ' · บันทึกย้อนหลัง' : ''}${r.supply.adminEntry ? ' · แอดมินบันทึกแทน' : ''}</div></div>` : ''}
+        ${r.supply ? (() => { const st = S.loanState(r), dd = s => fmt.dayMonth(UI.dayOf(s)), sp = r.supply;
+          // ยืมของ: สถานะคืน (งานคืนที่อ้างถึง / แอดมินปิดรายการ) + ปุ่มปิด/เปิดรายการ · คืนของ: ลิงก์ไปงานยืม
+          const loan = st ? `<br>${st.ret ? `${icon('checkCircle')} <b style="color:var(--ok)">คืนแล้ว</b> ${dd(st.ret.startAt)} · งานคืน <a class="link" href="#/admin/requests/${st.ret.id}">${st.ret.id}</a>` : st.closed ? `${icon('checkCircle')} <b style="color:var(--ok)">ปิดรายการแล้ว</b> · ${esc(st.closed.note)} · ${esc(st.closed.byName)} ${dd(st.closed.at)} <button type="button" class="btn btn-ghost btn-xs" data-loanopen="${r.id}">เปิดรายการกลับมา</button>` : `<b style="color:${st.overdue ? 'var(--bad)' : 'inherit'}">${st.overdue ? 'เลยกำหนดคืน' : st.dueToday ? 'ครบกำหนดคืนวันนี้' : 'ยังไม่คืน'}</b>${st.due ? ` · กำหนดคืน ${dd(st.due)}` : ''} <button type="button" class="btn btn-ghost btn-xs" data-loanclose="${r.id}">${icon('check')} ปิดรายการ (คืนแล้ว/ไม่ต้องคืน)</button>`}` : '';
+          const ret = (sp.loanIds || []).length ? `<br>คืนตามรายการยืม ${sp.loanIds.map(id => `<a class="link" href="#/admin/requests/${id}">${id}</a>`).join(', ')}` : '';
+          return `<div class="note-box warn-y" style="margin-bottom:18px">${icon('package')}<div><b>${esc(S.supplyLabel(r))}</b> · ${esc(sp.shop)}${sp.items ? ` · <b>${esc(sp.items)}</b>` : ''}${sp.dept ? ` · ${S.supplyKind(r) === 'buy' ? 'สั่งโดย' : 'ฝ่าย'} ${esc(sp.dept)}` : ''}${sp.backdated ? ' · บันทึกย้อนหลัง' : ''}${sp.adminEntry ? ' · แอดมินบันทึกแทน' : ''}${loan}${ret}</div></div>`; })() : ''}
         ${r.garbage ? `<div class="note-box green" style="margin-bottom:18px">${icon('truck')}<div><b>รถขนขยะ</b> · ไป ${esc(S.destName(r))} · งานประจำวัน ไม่คิดค่าล่วงเวลา</div></div>` : ''}
         ${r.medical ? `<div class="card med-card"><div class="card-head"><h3>${icon('alert')} งานฉุกเฉิน · นำส่งผู้ป่วย</h3>${r.medical.ack ? `<span class="pill tone-free">${icon('check')} รับทราบแล้ว</span>` : `<button class="btn btn-danger btn-sm" id="medAck">${icon('check')} รับทราบ / ตรวจแล้ว</button>`}</div>
           <div class="med-grid"><div><small>สถานพยาบาล</small><b>${esc(S.destName(r))}</b></div><div><small>ผู้ป่วย</small><b>${r.medical.patients} คน</b></div><div><small>ผู้ดูแลที่ไปด้วย</small><b>${esc((r.medical.carer || {}).name || '-')}</b></div><div><small>บันทึกโดย</small><b>${esc(r.medical.byName || r.medical.by)}</b></div></div>
@@ -685,6 +691,14 @@
           }
         });
         root.addEventListener('click', async e => {
+          // ยืมของ: ปิดรายการ (คืนแล้วโดยไม่มีงานคืน / ไม่ต้องคืน) หรือเปิดกลับมา
+          const lc = e.target.closest('[data-loanclose],[data-loanopen]');
+          if (lc) {
+            const open = !!lc.dataset.loanopen, id = lc.dataset.loanopen || lc.dataset.loanclose;
+            const res = open ? await UI.confirm('เปิดรายการยืมนี้กลับมาเป็น "ยังไม่คืน"?', { title: 'เปิดรายการยืม' }) : await UI.confirm('ปิดรายการยืมนี้ — ระบบจะไม่เตือนอีก', { title: 'ปิดรายการยืมของ', ok: 'ปิดรายการ', input: { label: 'เหตุผล', required: true, placeholder: 'เช่น หน่วยงานมารับคืนเอง / ครูนำไปคืนเอง / ไม่ต้องคืน' } });
+            if (res) UI.busy(lc, () => S.closeLoan(id, open ? '' : res.value, open)).then(() => { UI.toast(open ? 'เปิดรายการแล้ว' : 'ปิดรายการยืมแล้ว'); App.render(); }).catch(() => {});
+            return;
+          }
           // ใช้รถร่วม: แก้เวลานัดรถออก/กลับ + ลำดับการส่ง ของเที่ยวรวม
           const rpb = e.target.closest('[data-rideplan]');
           if (rpb) {

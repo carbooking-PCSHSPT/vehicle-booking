@@ -367,6 +367,21 @@ const Store = (() => {
   const signerRoles = u => { if (!u) return []; const s = memoSigners(); return [s.head === u.email && 'head', s.deputy === u.email && 'deputy'].filter(Boolean); };
   // งานที่คนขับเปิดเอง (ไม่ต้องขอ/อนุมัติ): ฉุกเฉินนำส่งผู้ป่วย · ซื้อ/รับของ · รถขนขยะ
   const selfTrip = r => !!(r && (r.medical || r.supply || r.garbage || r.service));
+  // ═══ ยืม/คืนของ (งานประเภทหนึ่งของ "ออกซื้อ/รับของ": r.supply.kind = buy | borrow | return) ═══
+  // งานยืม = รายการของ + กำหนดคืน · คืนแล้วเมื่อมีงาน "คืนของ" ที่อ้างถึง (supply.loanIds) หรือแอดมินปิดรายการ (supply.closed)
+  const SUPPLY_KIND = { buy: 'ซื้อ/รับของ', borrow: 'ยืมของ', return: 'คืนของ' };
+  const supplyKind = r => (r && r.supply && SUPPLY_KIND[r.supply.kind]) ? r.supply.kind : 'buy';
+  const supplyLabel = r => SUPPLY_KIND[supplyKind(r)];
+  const isLoan = r => !!(r && r.supply && r.supply.kind === 'borrow' && !['cancelled', 'rejected'].includes(r.status));
+  const ymdToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  function loanState(r) {
+    if (!isLoan(r)) return null;
+    const ret = (db.requests || []).filter(x => x.supply && x.supply.kind === 'return' && (x.supply.loanIds || []).includes(r.id) && !['cancelled', 'rejected'].includes(x.status)).sort((a, b) => a.startAt.localeCompare(b.startAt))[0] || null;
+    const c = r.supply.closed || null, due = r.supply.dueDate || '', today = ymdToday();
+    const done = !!(ret || c);
+    return { done, ret, closed: c, due, overdue: !done && !!due && due < today, dueToday: !done && due === today, at: ret ? ret.startAt : c ? c.at : '' };
+  }
+  const openLoans = () => (db.requests || []).filter(r => isLoan(r) && !loanState(r).done).sort((a, b) => String(a.supply.dueDate || '9').localeCompare(String(b.supply.dueDate || '9')) || a.startAt.localeCompare(b.startAt));
   // ═══ นำรถไปซ่อม/ดูแลรถ: เหตุผล · รถที่ทิ้งไว้ที่อู่ (ยังไม่ได้รับกลับ) = จองไม่ได้ ═══
   const SERVICE_KINDS = { repair: ['wrench', 'ซ่อม / เข้าศูนย์ / เช็กระยะ'], tire: ['refresh', 'ยาง / แบตเตอรี่'], inspect: ['shield', 'ตรวจสภาพ / ภาษี / ประกัน'], wash: ['fuel', 'ล้างรถ / เติมน้ำมัน'], other: ['info', 'อื่น ๆ'] };
   const serviceLabel = sv => !sv ? '' : sv.kind === 'other' ? (sv.kindOther || 'ดูแลรถ') : ((SERVICE_KINDS[sv.kind] || [])[1] || 'ดูแลรถ');
@@ -410,7 +425,7 @@ const Store = (() => {
     const myDriver = driverOfUser(me);
     const T = {
       approve: 'คำขอได้รับการอนุมัติ', reject: 'คำขอไม่ได้รับการอนุมัติ', revise: 'แอดมินส่งคำขอกลับให้แก้ไข', reassign: 'แอดมินปรับรถ/คนขับ',
-      medical: 'รถออกงานฉุกเฉิน (นำส่งผู้ป่วย)', medicalack: 'แอดมินรับทราบงานฉุกเฉินแล้ว', supply: 'รถออกซื้อ/รับของ', service: 'รถออกไปซ่อม/ดูแลรถ', shopleave: 'ทิ้งรถไว้ที่อู่', shopback: 'รับรถกลับจากอู่แล้ว', order: 'คำสั่งงานรถจากผู้อำนวยการ — รอจัดรถ', docwarn: '⚠ รถออกเดินทางขณะเอกสารหมดอายุ',
+      medical: 'รถออกงานฉุกเฉิน (นำส่งผู้ป่วย)', medicalack: 'แอดมินรับทราบงานฉุกเฉินแล้ว', supply: 'รถออกซื้อ/รับ/ยืม/คืนของ', service: 'รถออกไปซ่อม/ดูแลรถ', shopleave: 'ทิ้งรถไว้ที่อู่', shopback: 'รับรถกลับจากอู่แล้ว', order: 'คำสั่งงานรถจากผู้อำนวยการ — รอจัดรถ', docwarn: '⚠ รถออกเดินทางขณะเอกสารหมดอายุ',
       depart: 'รถออกเดินทางแล้ว', return: 'รถกลับถึงโรงเรียนแล้ว', close: 'ปิดงานแล้ว', submit: 'มีคำขอใช้รถใหม่', resubmit: 'มีคำขอที่แก้ไขแล้วส่งใหม่', cancel: 'ผู้ขอยกเลิกคำขอ', emergency: 'แอดมินบันทึกคำขอเร่งด่วน',
       memo: 'ผู้ขอแนบบันทึกข้อความตามหลังแล้ว', memowaive: 'แอดมินยกเว้นบันทึกข้อความแล้ว — ขอใช้รถครั้งต่อไปได้',
       changereq: 'มีคำขอแก้ไขข้อมูล รอพิจารณา', changeok: 'แอดมินอนุมัติการแก้ไขข้อมูลแล้ว', changeno: 'แอดมินไม่อนุมัติการแก้ไขข้อมูล'
@@ -860,7 +875,8 @@ const Store = (() => {
       if (isBack(me)) listenReq('recent', col('requests').where('endAt', '>=', historyCutoff().toISOString()));
       else listenReq('window', col('requests').where('endAt', '>=', new Date(Date.now() - 45 * DAY).toISOString()));
       listenReq('mine', col('requests').where('requester.email', '==', me.email));
-      if (isDriver(me) && !isBack(me)) listenReq('drv', col('requests').where('driverEmails', 'array-contains', me.email));   // งานทั้งหมดของคนขับ (ค่าล่วงเวลาย้อนหลัง)   // "การขอใช้รถของฉัน" ครบทุกใบ (รวมแอดมินที่ขอรถเอง)
+      if (isDriver(me) && !isBack(me)) listenReq('drv', col('requests').where('driverEmails', 'array-contains', me.email));
+      if (isDriver(me) && !isBack(me)) listenReq('loans', col('requests').where('supply.kind', '==', 'borrow'));   // ของที่ยืมทั้งหมด (คนขับคนอื่นยืมไว้นานกว่า 45 วันก็ยังเห็น)   // งานทั้งหมดของคนขับ (ค่าล่วงเวลาย้อนหลัง)   // "การขอใช้รถของฉัน" ครบทุกใบ (รวมแอดมินที่ขอรถเอง)
       if (isAdmin(me)) {
         unsubs.push(col('users').onSnapshot(s => { db = { ...db, users: s.docs.map(d => d.data()) }; if (me) me = db.users.find(u => u.email === me.email) || me; emit(); }, onErr('users')));
       }
@@ -1606,6 +1622,19 @@ const Store = (() => {
       const vs = db.vehicles.filter(v => v.active !== false);
       return ids.length ? vs.filter(v => ids.includes(v.id)) : vs.filter(v => v.kind === 'van' || (/กระบะ/.test(v.name || '') && /(^|\D)0?9(\D|$)/.test(v.name || '')));
     },
+    supplyKinds: () => SUPPLY_KIND, supplyKind, supplyLabel, loanState, openLoans,
+    // แอดมิน: ปิดรายการยืม (คืนแล้วโดยไม่ได้บันทึกงานคืน / ไม่ต้องคืน) · open = เปิดรายการกลับมา
+    async closeLoan(id, note = '', open = false) {
+      needAdmin();
+      note = String(note || '').trim();
+      if (!open && !note) throw new Error('กรุณาระบุเหตุผล เช่น คืนแล้วโดยหน่วยงานมารับเอง');
+      return mutateReq(id, r => {
+        if (!isLoan(r)) throw new Error('ไม่ใช่รายการยืมของ');
+        if (open) delete r.supply.closed; else r.supply.closed = { at: nowISO(), by: me.email, byName: me.name || me.email, note };
+        r.history.push(H('loanclose', open ? 'เปิดรายการยืมกลับมา (ยังไม่คืน)' : note));
+        return r;
+      });
+    },
     shops() {
       const cnt = new Map();
       db.requests.forEach(r => { if (r.supply && r.supply.shop) cnt.set(r.supply.shop, (cnt.get(r.supply.shop) || 0) + 1); });
@@ -1683,7 +1712,22 @@ const Store = (() => {
       if (!drv) throw new Error(admin ? 'กรุณาเลือกคนขับ' : 'บัญชีนี้ยังไม่ได้ผูกกับรายชื่อพนักงานขับรถ — ติดต่อแอดมิน');
       if (!admin && !isDriver(me)) throw new Error('เฉพาะพนักงานขับรถ');
       const v = vehicle(o.vehicleId); if (!v) throw new Error('กรุณาเลือกรถ');
-      const shop = String(o.shop || '').trim(); if (!shop) throw new Error('กรุณาเลือกร้าน/สถานที่');
+      const kind = SUPPLY_KIND[o.kind] ? o.kind : 'buy', label = SUPPLY_KIND[kind];
+      let items = String(o.items || '').trim(), dueDate = '', loanIds = [];
+      let shop = String(o.shop || '').trim();
+      if (kind === 'borrow') {
+        if (!shop) throw new Error('กรุณาระบุว่ายืมจากที่ไหน');
+        if (!items) throw new Error('กรุณาระบุรายการของที่ยืม');
+        dueDate = String(o.dueDate || '').slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw new Error('กรุณาระบุกำหนดคืน');
+      } else if (kind === 'return') {
+        loanIds = [...new Set(o.loanIds || [])].filter(id => isLoan(request(id)));
+        const ls = loanIds.map(request);
+        if (!shop) shop = [...new Set(ls.map(x => x.supply.shop))].join(', ');
+        if (!items) items = ls.map(x => x.supply.items).filter(Boolean).join(' · ');
+        if (!shop) throw new Error('กรุณาเลือกรายการที่จะคืน หรือระบุสถานที่');
+        if (!items) throw new Error('กรุณาระบุรายการของที่คืน');
+      } else if (!shop) throw new Error('กรุณาเลือกร้าน/สถานที่');
       api._needOdo(o.odoStart, 'ตอนออก');
       const dept = String(o.dept || '').trim();
       const now = Date.now(), dep = o.departAt ? new Date(o.departAt) : new Date(now);
@@ -1696,17 +1740,17 @@ const Store = (() => {
       const startAt = dep.toISOString(), endAt = new Date(dep.getTime() + 2 * 36e5).toISOString();
       const odoS = o.odoStart === '' || o.odoStart == null ? null : +o.odoStart;
       const r = {
-        id, createdAt: nowISO(), category: 'other', categoryOther: 'ซื้อ/รับของ', purpose: `ซื้อ/รับของ${dept ? ' ให้' + dept : ''}`, project: '',
+        id, createdAt: nowISO(), category: 'other', categoryOther: label, purpose: kind === 'buy' ? `ซื้อ/รับของ${dept ? ' ให้' + dept : ''}` : `${label}${kind === 'borrow' ? 'จาก' : ' '}${shop}${dept ? ' · ' + dept : ''}`, project: '',
         destinations: [{ id: uid('pl'), name: shop, address: '', province: '', lat: null, lng: null, km: 0, mins: 0 }], totalKm: 0, totalMins: 0,
         startAt, endAt, tripType: 'day', onewayDir: '', overnight: false, lodging: '',
         teachers: 0, students: 0, others: 0, passengerNames: '', pickup: 'โรงเรียน', contactPhone: drv.phone || '', note: String(o.note || '').trim(), attachments: [],
         requester: { email: selfEmail(drv), name: drv.name, dept: dept || 'งานยานพาหนะ', phone: drv.phone || '' },
         status: 'ontrip', emergency: false, createdBy: me.email,
-        supply: { shop, dept, by: me.email, byName: me.name || me.email, backdated: back, adminEntry: admin && !!o.driverId },
-        decision: { by: me.email, byName: me.name || me.email, at: nowISO(), action: 'approve', note: 'ออกซื้อ/รับของ — งานประจำ ไม่ต้องขออนุญาตล่วงหน้า' },
+        supply: { kind, shop, dept, items, dueDate, loanIds, by: me.email, byName: me.name || me.email, backdated: back, adminEntry: admin && !!o.driverId },
+        decision: { by: me.email, byName: me.name || me.email, at: nowISO(), action: 'approve', note: `${label} — งานประจำ ไม่ต้องขออนุญาตล่วงหน้า` },
         assignments: [{ vehicleId: v.id, driverId: drv.id, note: '', status: 'ontrip', departedAt: startAt, returnedAt: '', odoStart: odoS, odoEnd: null, rated: false, ratingSkipped: true }],
         driverEmails: selfEmail(drv) ? [selfEmail(drv)] : [], expenses: [],
-        history: [H('supply', `${v.name} · ${shop}${dept ? ' · ' + dept : ''}${back ? ' · บันทึกย้อนหลัง' : ''}${admin && o.driverId ? ` · แอดมินบันทึกแทน (คนขับ ${drv.name})` : ''}`), H('depart', v.name)]
+        history: [H('supply', `${label} · ${v.name} · ${shop}${items ? ' · ' + items : ''}${dueDate ? ' · กำหนดคืน ' + dueDate : ''}${loanIds.length ? ' · คืนตาม ' + loanIds.join(', ') : ''}${dept ? ' · ' + dept : ''}${back ? ' · บันทึกย้อนหลัง' : ''}${admin && o.driverId ? ` · แอดมินบันทึกแทน (คนขับ ${drv.name})` : ''}`), H('depart', v.name)]
       };
       await createReq(r); lineNotify(r.id);
       return r;

@@ -2801,3 +2801,21 @@ html:not(.vm-adm) .vm-pick, html:not(.vm-adm) .vm-sep { display: none !important
 /* งานคนขับ: ลำดับส่ง */
 .jx-stop { margin-top: 4px; } .jx-stop > b { color: var(--ink); }
 .ride-acts .btn-primary .i, .ride-acts .btn-primary svg { color: #fff; stroke: currentColor; }
+/* ซื้อ / รับ / ยืม / คืนของ: เลือกประเภทงาน + รายการของยืมค้างคืน */
+.sp-kind { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.sp-k { position: relative; cursor: pointer; }
+.sp-k input { position: absolute; opacity: 0; pointer-events: none; }
+.sp-k span { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; padding: 8px 10px; border-radius: 14px; border: 1.5px solid var(--line); background: #fff; font: 600 .9rem var(--font-display); color: var(--ink-2); text-align: center; transition: .2s; }
+.sp-k span .i { width: 17px; height: 17px; flex: none; }
+.sp-k input:checked + span { border-color: #c96a00; background: #fff4e5; color: #8a4500; box-shadow: 0 0 0 3px rgba(201, 106, 0, .12); }
+.sp-k input:focus-visible + span { outline: 2px solid var(--navy); outline-offset: 2px; }
+.sp-n { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--bad); color: #fff; font-size: .72rem; }
+.sp-loans { display: grid; gap: 6px; margin-bottom: 8px; }
+.sp-loan { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; cursor: pointer; }
+.sp-loan input { margin-top: 4px; width: 18px; height: 18px; flex: none; }
+.sp-loan span { display: grid; gap: 2px; min-width: 0; } .sp-loan small { color: var(--muted); font-size: .8rem; line-height: 1.4; }
+.sp-loan.over { border-color: #f1b5ad; background: #fff6f5; } .sp-loan.over small b { color: var(--bad); }
+.sp-loan:has(input:checked) { border-color: #c96a00; background: #fff4e5; }
+.dh-loan .shop-row.over { background: #fdecea; border-color: #f1b5ad; color: #8c1d12; } .dh-loan .shop-row.over > .i { color: var(--bad); }
+.dh-loan .shop-row.today { border-color: #e0a100; }
+.lt640 .sp-kind span { font-size: .82rem; min-height: 52px; flex-direction: column; gap: 3px; }
