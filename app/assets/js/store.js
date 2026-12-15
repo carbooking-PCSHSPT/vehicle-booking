@@ -767,7 +767,9 @@ const Store = (() => {
     firebase.initializeApp(CFG.firebase);
     const auth = firebase.auth(), fs = firebase.firestore();
     try { fs.settings({ ignoreUndefinedProperties: true }); } catch (e) { /* ตั้งไว้แล้ว */ }
-    fs.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+    // เก็บสำเนาไว้ใช้ตอนเน็ตหลุด เฉพาะแท็บแรก (แท็บอื่นทำงานออนไลน์ปกติ)
+    // เดิมซิงก์หลายแท็บ (synchronizeTabs) → Firestore ในเบราว์เซอร์ค้างบ่อย: INTERNAL ASSERTION · บันทึกแล้วเงียบ · หลุดจากระบบ
+    fs.enablePersistence({ synchronizeTabs: false }).catch(() => {});
     // Firestore ในเบราว์เซอร์ค้าง ("INTERNAL ASSERTION FAILED: Unexpected state" — มักเกิดเมื่อหลายแท็บโหลดใหม่พร้อมกัน)
     // → ครั้งแรกโหลดหน้าใหม่ · ครั้งที่สองล้างสำเนาข้อมูลในเครื่อง (ไม่แตะข้อมูลบนเซิร์ฟเวอร์ · ไม่ออกจากระบบ) แล้วโหลดใหม่ · เกินนั้นแจ้งผู้ใช้
     const fsBroken = e => /INTERNAL ASSERTION FAILED/i.test(String((e && (e.message || e.reason)) || e || ''));
@@ -806,6 +808,9 @@ const Store = (() => {
       }).finally(() => { pendingN = Math.max(0, pendingN - 1); emit(); });
     };
     if (typeof window !== 'undefined') ['online', 'offline'].forEach(ev => window.addEventListener(ev, () => emit()));
+    // รอเซิร์ฟเวอร์ไม่เกิน ms · เกิน = แจ้งผู้ใช้ (เดิมกดบันทึกแล้วเงียบ ปุ่มค้าง) — การเขียนอาจยังส่งต่อเบื้องหลัง จึงให้ตรวจก่อนกดซ้ำ
+    const SLOW = 'บันทึกไม่สำเร็จ — เชื่อมต่อฐานข้อมูลช้าหรือค้าง · โหลดหน้าใหม่ (ปัดลง/กด F5) แล้วตรวจว่าบันทึกแล้วหรือยัง ก่อนกดอีกครั้ง';
+    const timed = (p, ms = 20000) => { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => { if (typeof api !== 'undefined' && api.logError) api.logError({ kind: 'firestore', msg: 'timeout ' + ms + 'ms' }); rej(new Error(SLOW)); }, ms); })]).finally(() => clearTimeout(t)); };
     const guard = p => p.catch(e => { if (e && e.code && typeof api !== 'undefined' && api.logError) api.logError({ kind: 'firestore', msg: `${e.code}: ${e.message || ''}`, stack: e.stack || '' }); throw friendly(e); });
     let unsubs = [], reqMaps = {}, rateMaps = {}, profileUnsub = null, warned = false, pendingN = 0;
     // ประหยัดโควตาอ่าน: แอดมิน/ผู้บริหารฟังเรียลไทม์เฉพาะคำขอ/ผลประเมิน ~13 เดือนล่าสุด
@@ -964,7 +969,7 @@ const Store = (() => {
         if (col === 'settings') return guard(fs.collection('config').doc('settings').set(strip(data)));
         const w = fs.collection(colName[col]).doc(id).set(strip(data));
         if (isOff()) { queueWrite(w); keepHistory(col, id, data); return; }
-        await guard(w);
+        await guard(timed(w));
         keepHistory(col, id, data);
       },
       // แก้เอกสารแบบธุรกรรม: อ่านฉบับล่าสุดจากเซิร์ฟเวอร์ → fn แก้ → เขียน
@@ -983,7 +988,7 @@ const Store = (() => {
           return next;
         };
         if (isOff()) return offline();
-        const next = await guard(fs.runTransaction(async tx => {
+        const next = await guard(timed(fs.runTransaction(async tx => {
           const s = await tx.get(ref);
           if (!s.exists) throw new Error('ไม่พบข้อมูล อาจถูกลบไปแล้ว');
           const extra = [];
@@ -991,7 +996,7 @@ const Store = (() => {
           extra.forEach(([c, i, d]) => tx.set(fs.collection(colName[c]).doc(i), strip(d)));
           tx.set(ref, strip(next));
           return next;
-        }).catch(e => { if (offErr(e)) return { __off: true }; throw e; }));
+        })).catch(e => { if (offErr(e)) return { __off: true }; throw e; }));
         if (next && next.__off) return offline();
         keepHistory(col, id, next);
         return next;
